@@ -1,0 +1,73 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+
+# Python y cachés
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# Cobertura
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Multimedia y evidencias: van a almacenamiento externo, nunca al repositorio
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.webp
+/evidencias/
+/eventos/
+/videos/
+/resultados/
+
+# Datasets y artefactos de modelo (carpetas ancladas a la raíz para no
+# ignorar paquetes de Python con el mismo nombre)
+/data/
+/datasets/
+/models/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.h5
+*.zip
+*.tar
+*.tar.gz
+
+# Editores y sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Configuración local de agentes
+.claude/settings.local.json

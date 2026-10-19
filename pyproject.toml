@@ -1,0 +1,58 @@
+[project]
+name = "vecindapp"
+version = "0.1.0"
+description = "Backend de VecindApp Seguro: API e integración del modelo de detección."
+readme = "README.md"
+# Una sola versión menor para que backend y modelo compartan intérprete.
+# Ver docs/decisiones.md (Python 3.13).
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.146.0",
+    "pydantic>=2.14.1",
+    "pydantic-settings>=2.16.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "mypy>=2.4.0",
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "W",
+    "F",   # pyflakes
+    "I",   # orden de imports
+    "N",   # nombres PEP 8
+    "B",   # bugbear
+    "UP",  # sintaxis moderna
+    "SIM",
+    "RUF",
+]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
