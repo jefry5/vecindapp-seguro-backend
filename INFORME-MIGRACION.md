@@ -63,20 +63,44 @@ distribución, y activa las obligaciones de la AGPL sobre el código enlazado.
 `LICENSE`, y copiar el contenido de `AVISOS.md` del repositorio del modelo,
 que documenta la procedencia de cada peso.
 
-### 2.3 Python 3.13 y `uv`
+### 2.3 Python 3.13 → 3.11  ·  RESUELTO el 23-10-2026
 
-> `AGENTS.md` — *«Python 3.13»* · *«`uv add <paquete>`. Nunca `pip install`»*
-> · *«Commit de `pyproject.toml` y `uv.lock` juntos»*
+> `AGENTS.md` — *«Python 3.13»*
 
-- `requires-python` relajado a `>=3.11,<3.14`: en la máquina de desarrollo solo
-  hay 3.11, y es el intérprete donde el modelo está probado. La inferencia
-  **nunca se ha ejecutado con 3.13**.
-- `uv` no está instalado. El entorno se creó con `venv` y `pip`.
-- `pyproject.toml` se editó a mano. **`uv.lock` quedó desactualizado**: ya no
-  corresponde a las dependencias declaradas.
+**Esto ya no es una omisión: es una decisión cambiada y registrada.** La
+versión oficial del backend pasa a ser **Python 3.11**, siguiendo la receta
+que el propio `docs/decisiones.md` documentaba para este caso.
 
-**Para cumplirla:** instalar `uv` y Python 3.13, `uv sync`, verificar que la
-inferencia funciona en 3.13, regenerar `uv.lock`.
+El motivo no es comodidad. La decisión anterior se apoyaba en una
+comprobación del 18-10-2026 de que las *wheels resolvían* para 3.13. Resolver
+no es ejecutar: torch, opencv y ultralytics traen código compilado, y la
+inferencia **nunca se ha ejecutado en 3.13**. En 3.11 sí: el circuito completo
+se verificó el 23-10-2026.
+
+Cambiado en `.python-version`, `requires-python`, `target-version` de Ruff,
+`python_version` de mypy, `AGENTS.md`, `README.md`, `docs/decisiones.md` y
+`docs/modelo.md`.
+
+### 2.3b `uv` y el lockfile  ·  RESUELTO el 23-10-2026
+
+> `AGENTS.md` — *«`uv add <paquete>`. Nunca `pip install`»* · *«Commit de
+> `pyproject.toml` y `uv.lock` juntos»*
+
+Durante la migración se usó `venv` y `pip` porque `uv` no estaba instalado, y
+`pyproject.toml` se editó a mano, lo que dejó `uv.lock` desfasado.
+
+Ya está corregido: `uv` instalado, `uv.lock` regenerado y `uv lock --check`
+pasa. Al hacerlo apareció un fallo que el lockfile antiguo ocultaba:
+
+**`torch` no estaba declarado**, sólo mencionado en un comentario. Como
+`ultralytics` depende de él, `uv` lo habría resuelto desde PyPI, que en
+Windows y Linux entrega la build **con CUDA**: ~2,5 GB en vez de ~200 MB, sin
+ningún beneficio porque el modelo corre en CPU. Se declaró el índice CPU de
+PyTorch en `[[tool.uv.index]]` con `explicit = true`.
+
+**Queda pendiente** ejecutar `uv sync` para validar que el entorno que produce
+el lockfile es equivalente al que se probó con `pip`. Las versiones fijadas
+coinciden con las instaladas en los 11 paquetes críticos.
 
 ### 2.4 Dependencias de ML sin decisión registrada
 

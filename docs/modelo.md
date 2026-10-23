@@ -52,12 +52,16 @@ Las declara `requirements.txt` del repositorio del modelo: `torch` y
 `ultralytics>=8.3.0`, `opencv-python>=4.8.0`, `lap>=0.5.12`, `PyYAML>=6.0`,
 `numpy>=1.24` y `open_clip_torch>=2.24` (opcional).
 
-El 18-10-2026 se comprobó que resuelven con wheels binarios para Python 3.13
-en Windows y Linux x86_64: torch 2.14.1+cpu, torchvision 0.29.1+cpu,
-ultralytics 8.4.182, opencv-python 5.0.0.93, lap 0.5.13, numpy 2.5.4 y
-open-clip-torch 3.3.0. Esas son las mismas versiones que usa el entorno
-actual del modelo (Python 3.10), salvo numpy 2.2.6. **No se instalaron** en
-este repositorio, y la inferencia **no** se ha ejecutado con Python 3.13.
+El 23-10-2026 se instalaron y se ejecutaron en este repositorio con
+**Python 3.11**: torch 2.14.1+cpu, torchvision 0.29.1+cpu, ultralytics 8.4.184,
+opencv-python 5.0.0.93, lap 0.5.13, numpy 2.4.6. El circuito completo
+--endpoint, lectura desde Cloudinary, detección, subida del clip e inserción
+en Supabase-- se verificó sobre esa versión.
+
+> Una comprobación previa (18-10-2026) indicaba que las wheels resolvían
+> también para 3.13. Resolver no es ejecutar: torch, opencv y ultralytics
+> traen código compilado, y la inferencia **nunca se ha ejecutado en 3.13**.
+> Por eso la versión oficial es 3.11.
 
 ## Artefactos (pesos)
 

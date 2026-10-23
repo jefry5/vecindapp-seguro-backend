@@ -4,18 +4,19 @@ version = "0.1.0"
 description = "Backend de VecindApp Seguro: API e integración del modelo de detección."
 readme = "README.md"
 # Una sola versión menor para que backend y modelo compartan intérprete.
-# Ver docs/decisiones.md (Python 3.13).
-# OMITIDO el requisito de 3.13: en la maquina de desarrollo solo hay 3.11 y
-# es el interprete donde el modelo esta probado. Ver INFORME-MIGRACION.md.
-requires-python = ">=3.11,<3.14"
+# Ver docs/decisiones.md (Python 3.11).
+requires-python = ">=3.11,<3.12"
 dependencies = [
     "fastapi>=0.146.0",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
     "uvicorn[standard]>=0.54.0",
     # --- modelo de deteccion -------------------------------------------------
-    # torch/torchvision se instalan desde el indice CPU de PyTorch:
-    #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+    # torch y torchvision se resuelven contra el indice CPU de PyTorch,
+    # declarado mas abajo en [[tool.uv.index]]. Desde PyPI vendria la build
+    # con CUDA: ~2,5 GB en vez de ~200 MB, sin ningun beneficio en CPU.
+    "torch>=2.4,<3",
+    "torchvision>=0.19,<1",
     "ultralytics>=8.3.0",
     "opencv-python>=4.8.0",
     "lap>=0.5.12",
@@ -24,6 +25,28 @@ dependencies = [
     # --- publicacion de evidencias -------------------------------------------
     "cloudinary>=1.40",
     "python-dotenv>=1.0",
+]
+
+# -----------------------------------------------------------------------------
+# Indice CPU de PyTorch
+#
+# `explicit = true` significa que este indice SOLO se usa para los paquetes que
+# lo pidan en [tool.uv.sources]; el resto sigue viniendo de PyPI.
+#
+# El marcador excluye macOS: alli las ruedas de PyPI ya son CPU y este indice
+# no publica ruedas para esa plataforma.
+# -----------------------------------------------------------------------------
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+]
+torchvision = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
 ]
 
 [build-system]
@@ -40,7 +63,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -57,7 +80,7 @@ select = [
 ]
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.11"
 strict = true
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]

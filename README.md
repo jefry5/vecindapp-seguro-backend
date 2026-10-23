@@ -13,8 +13,9 @@ móvil están en otros repositorios y consumen esta API.
 
 - [uv](https://docs.astral.sh/uv/) 0.13 o superior. Gestiona el entorno, las
   dependencias y el intérprete.
-- Python 3.13. Si no lo tienes, `uv` lo descarga en su caché sin tocar el
-  Python del sistema.
+- Python 3.11. Si no lo tienes, `uv` lo descarga en su caché sin tocar el
+  Python del sistema. Es la versión donde el modelo está probado; ver
+  [docs/decisiones.md](docs/decisiones.md).
 - Git.
 
 Instalar uv (Windows, PowerShell):

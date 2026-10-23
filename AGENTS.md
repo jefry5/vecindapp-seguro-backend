@@ -54,7 +54,7 @@ uv run pytest                                             # pruebas
 
 ## Convenciones de Python
 
-- Python 3.13, tipado completo; `mypy --strict` debe pasar.
+- Python 3.11, tipado completo; `mypy --strict` debe pasar.
 - Ruff decide el formato y el lint (`pyproject.toml`). Línea de 100.
 - Imports absolutos desde `vecindapp` (`from vecindapp.core.config import Settings`).
   Nada de imports relativos con `..`.
