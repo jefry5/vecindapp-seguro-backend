@@ -1,5 +1,9 @@
 # VecindApp Seguro — Backend
 
+CLOUDINARY_URL=cloudinary://163672787993468:HDxytyPSVG1tCb2K2h8Pz64ZhJU@jjnzmvat
+CLOUDINARY_CARPETA_CLIPS=vecindapp/evidencias
+
+
 API en Python (FastAPI) de VecindApp Seguro. En este mismo repositorio se
 integrará el modelo de detección, en un módulo separado. Los clientes web y
 móvil están en otros repositorios y consumen esta API.
