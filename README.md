@@ -106,11 +106,76 @@ Versiona siempre `pyproject.toml` y `uv.lock` juntos.
 
 ## Modelo de detección
 
-El modelo (ME-15/ME-16) existe, pero en otro repositorio
-(`CristianRMD/VecindApp_detection`). Todavía **no** se ha incorporado aquí:
-falta decidir su licencia (AGPL-3.0) y fijar la versión de referencia.
-[docs/modelo.md](docs/modelo.md) explica cómo se integrará, cómo preparar sus
-pesos y qué queda pendiente. El lugar reservado es `src/vecindapp/inference/`.
+**Incorporado el 23-10-2026**, migrado desde `CristianRMD/VecindApp_detection`.
+Vive en `src/vecindapp/inference/` y sus pesos en `models/`, versionados en
+este repositorio. Ver [INFORME-MIGRACION.md](INFORME-MIGRACION.md) para las
+reglas que se omitieron al traerlo, y [docs/modelo.md](docs/modelo.md) para lo
+que hace.
+
+### Probarlo desde un clon limpio
+
+Lo que **sí** funciona sin configurar nada:
+
+```bash
+uv sync --locked
+uv run uvicorn vecindapp.main:create_app --factory --reload
+
+curl http://127.0.0.1:8000/videos
+curl -X POST http://127.0.0.1:8000/ejecutar-modelo/video/1
+```
+
+El endpoint responde `202` al instante y lanza el modelo en un proceso aparte.
+Los vídeos de `videos_cloudinary.json` son de **entrega pública**, así que el
+análisis y la detección funcionan sin credenciales. El resultado aparece en
+`logs/`.
+
+Lo que **no** funciona sin configurar: publicar la evidencia. El clip se queda
+en `eventos/` y el log avisa:
+
+```
+[cloudinary] sin CLOUDINARY_URL: clip solo en disco
+[supabase]   sin credenciales: evento solo en disco
+```
+
+### Para el circuito completo
+
+Hacen falta tres cosas, ninguna incluida en el repositorio:
+
+1. **Una cuenta de Cloudinary.** Settings > API Keys. La carpeta de destino la
+   fija `CLOUDINARY_CARPETA_CLIPS`.
+2. **Un proyecto de Supabase con la tabla creada.** Pega
+   [`supabase_tabla_eventos.sql`](supabase_tabla_eventos.sql) en su SQL Editor
+   y ejecútalo. La clave debe ser secreta (`sb_secret_...` o `service_role`),
+   no la `anon`.
+3. **Un `.env`** con esos valores. Copia `.env.example` y rellénalo.
+
+Con eso, un `POST /ejecutar-modelo/video/1` deja el clip en Cloudinary y una
+fila en la tabla `eventos`, con `clip_public_id` y `clip_url` apuntando al
+vídeo. Eso es lo que consumirá el endpoint de consulta.
+
+### Rutas
+
+| método | ruta | qué hace |
+|---|---|---|
+| `POST` | `/ejecutar-modelo/video/{n}` | dispara el análisis y responde 202 |
+| `GET` | `/videos` | qué números hay disponibles |
+| `GET` | `/ejecuciones` | qué se está analizando ahora |
+
+`{n}` es una clave de `videos_cloudinary.json`, que se relee en cada petición:
+puedes añadir vídeos sin reiniciar la API.
+
+### Límites conocidos
+
+Medido sobre cámara frontal, 12 vídeos con arma y 14 de operación normal:
+
+| nivel | detecta | falsas alarmas |
+|---|---|---|
+| `posible_atraco` o más | 8/12 (67 %) | 3/14 (21 %) |
+| `atraco_altamente_probable` | 4/12 (33 %) | **0/14** |
+
+Las cámaras en picado **no están soportadas**: 3 de 4 vídeos normales disparan.
+Cada análisis ocupa ~600 MB de RAM; el tope simultáneo lo fija
+`VECINDAPP_MAX_ANALISIS`.
 
 ## Decisiones pendientes
 
