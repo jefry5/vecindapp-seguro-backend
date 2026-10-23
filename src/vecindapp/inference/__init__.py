@@ -1,9 +1,16 @@
-"""Punto de integración del modelo de detección.
+"""Modelo de detección de VecindApp Seguro.
 
-El código del modelo (ME-15/ME-16) todavía no está en este repositorio; ver
-docs/modelo.md. Cuando se incorpore:
+Cascada sobre CPU: personas (YOLOv8n-pose) -> armas (YOLOv8s) -> fusión por
+convergencia de señales. Migrado desde `CristianRMD/VecindApp_detection` el
+23-10-2026.
 
-- no cargar pesos ni importar torch/ultralytics al importar este paquete;
-- no ejecutar inferencia en el bucle de eventos de la API;
-- no exponer endpoints que simulen una detección.
+Este paquete NO debe importarse al cargar la API: `torch`, `cv2` y
+`ultralytics` se importan al nivel de módulo en los submódulos, y cargarlos
+cuesta ~5 s y ~210 MB. El worker (`analizar.py`) se ejecuta como proceso
+aparte:
+
+    python -m vecindapp.inference.analizar --video 1 --sin-video
+
+Configuración en `config_modelo.yaml` (raíz del repositorio), donde cada valor
+documenta la medición que lo justifica.
 """

@@ -1,0 +1,320 @@
+# =============================================================================
+#  VecindApp Seguro - Agente local de deteccion
+#
+#  REDISENO DE OCTUBRE DE 2026
+#  Medicion sobre 19 minutos de operacion normal (13 videos, 1149 ventanas):
+#  31 falsos positivos, uno cada 37 segundos. Atribucion: arma 16, violencia 16,
+#  cinematica 3. Consecuencias:
+#    - FUERA el clasificador de violencia: ni a umbral 0,99 bajaba del 8 % de
+#      disparo sobre material tranquilo.
+#    - FUERA la capa cinematica: 7 activaciones en 1149 ventanas, todas falsas.
+#    - El arma se valida por CONTEXTO, no por confianza: las distribuciones de
+#      arma real (0,45-0,79) y falso positivo (max 0,81) se solapan del todo.
+#
+#  REVISION DE OCTUBRE DE 2026, sobre los 25 videos etiquetados
+#  (12 con arma + 13 de operacion normal; una pasada instrumentada a 2 fps,
+#  barrido de 40 configuraciones hecho despues OFFLINE sobre el registro):
+#    - El CUADRO COMPLETO a 416 bate a los recortes de persona y cuesta 4,2x
+#      menos (45 ms frente a 188 ms). AUC 0,724 frente a 0,625.
+#    - FUERA la traza espacial: premiaba al falso positivo estatico. La
+#      sustituye un conteo temporal sin posicion.
+#    - Resultado: recall 8/12 (antes 3/11) con 3/13 falsas alarmas (antes
+#      3/11), y el nivel superior con 0/13.
+#    - Lo que NO se arregla: AUC 0,724 con IC que roza 0,50. Dos videos
+#      normales puntuan por encima de 8 de los 12 positivos. Solo reentrenar.
+# =============================================================================
+
+fuente:
+  fps_base: 10                 # tasa de procesamiento (muestreo por TIMESTAMP)
+  buffer_segundos: 20          # buffer circular: evidencia
+  ancho_buffer: 640            # los cuadros se guardan reescalados a este ancho
+
+# -----------------------------------------------------------------------------
+# PERSONAS  (YOLOv8n para contar, YOLOv8n-pose para seguir)
+# -----------------------------------------------------------------------------
+personas:
+  modelo: models/person_yolov8n.pt          # S0: solo contar, el mas barato
+  modelo_pose: models/person_yolov8n-pose.pt
+  usar_pose: true                           # S1+: mismas cajas + 17 puntos clave
+  clase_persona: 0
+
+  # --- S0 VIGILIA: solo CONTAR cajas. Sin tracker. ---
+  vigilia:
+    fps: 2
+    imgsz: 416
+    conf: 0.40
+    muestras_ventana: 3
+    muestras_confirmacion: 2
+
+  # --- S1+ ACTIVIDAD: tracking completo ---
+  activo:
+    fps: 5                     # piso para que la asociacion IoU de ByteTrack funcione
+    imgsz: 416
+    conf: 0.40
+    tracker: bytetrack.yaml
+    ventana_seg: 2.0
+    persistencia_min: 0.6
+    dedupe_gap_seg: 1.5
+    dedupe_dist_px: 80
+
+  histeresis_salida_seg: 10
+
+# -----------------------------------------------------------------------------
+# ARMAS  (YOLOv8s, una sola clase 'weapon')
+#
+#   Metricas del modelo sobre su propio val: mAP@0,5 = 0,797 · P 85,6 % · R 73,9 %
+#   Sobre video real: el arma solo supera el umbral en el 14-29 % de los cuadros,
+#   y los falsos positivos alcanzan confianza 0,81. La confianza NO discrimina.
+# -----------------------------------------------------------------------------
+armas:
+  modelo: models/weapon_yolov8s.pt
+
+  # ESTRATEGIA DE INFERENCIA: "completo" (un pase sobre el cuadro entero) o
+  # "recorte" (un pase por persona). Medido sobre los 25 videos etiquetados,
+  # AUC a nivel de video (0,50 = moneda al aire):
+  #
+  #     cuadro completo @416 ..... 0,724   IC 95 % [0,506 · 0,904]   45 ms
+  #     multiescala 416 U 640 .... 0,673                             134 ms
+  #     cuadro completo @640 ..... 0,567                              89 ms
+  #     recortes @640 ............ 0,625 (traza) · 0,455 (suelta)    188 ms
+  #
+  # El cuadro completo gana Y es 4,2x mas barato. Que 416 bata a 640 no es
+  # intuitivo: el modelo se entreno con armas que ocupaban buena parte del
+  # encuadre, y agrandar la entrada las aleja de esa escala.
+  modo: completo
+
+  # Piso del detector, MUY por debajo del umbral de decision: quien decide es
+  # `sostenido.umbral` sobre la confianza ya penalizada por los filtros.
+  conf: 0.15
+  conf_dibujo: 0.25
+
+  # --- FILTROS DE CONTEXTO -----------------------------------------------
+  # Aportacion medida al AUC del cuadro completo @416:
+  #     solo fondo ....................... 0,686
+  #     + dentro de persona y tamano ..... 0,692
+  #     + penalizacion por mano .......... 0,724
+  filtros:
+    # B — FONDO ESTATICO. Los falsos positivos se concentran en pocas celdas
+    # fijas: una sola celda produjo 45 de 101 detecciones en 01_Normal. Son
+    # objetos estaticos (productos, carteles) que el modelo confunde con un
+    # arma. Se exige DISPERSION TEMPORAL ademas de repeticion: una rafaga de
+    # detecciones en pocos segundos es un evento, no mobiliario.
+    fondo:
+      activo: true
+      rejilla: 16
+      min_detecciones: 4
+      ventana_seg: 120
+      span_min_seg: 15         # las detecciones deben repartirse en >= 15 s
+
+    # C — DENTRO DE PERSONA Y TAMANO PLAUSIBLE. Umbral holgado a proposito:
+    # una pistola real da 0,02-0,03 del area de la persona, una caja de
+    # producto mal detectada 0,27. Poner 0 desactiva el filtro de tamano.
+    dentro_de_persona: true
+    area_max_rel: 0.15
+
+    # A — PROXIMIDAD A LA MANO. NO descarta: PENALIZA la confianza. La muneca
+    # no se detecta el 10 % de las veces, y un brazo extendido apuntando puede
+    # alejar el arma; descartar ahi seria temerario.
+    mano:
+      activo: true
+      dist_max: 0.35           # en alturas de la caja de la persona
+      penalizacion: 0.75       # factor sobre la confianza si queda lejos
+
+    # El latido de S0 no tiene personas contra las que verificar
+    penalizacion_sin_contexto: 0.75
+
+  # --- PERSISTENCIA TEMPORAL, SIN COMPONENTE ESPACIAL --------------------
+  # Sustituye a la traza espacial. Enlazar detecciones por cercania premiaba
+  # al falso positivo ESTATICO (el mobiliario no se mueve, acumula
+  # observaciones en la misma celda) y castigaba al arma real, que se
+  # desplaza y rompe el enlace. Comparadas al MISMO recall:
+  #
+  #     recall    traza espacial    conteo temporal
+  #     11/12       inalcanzable         7/13 NEG
+  #      8/12       inalcanzable         3/13 NEG
+  #      6/12           3/13 NEG         2/13 NEG
+  #      3/12           1/13 NEG         0/13 NEG
+  #
+  # La traza no pasaba de 6/12 ni forzandola. Este conteo llega a 11/12.
+  #
+  # SUBIR EL UMBRAL NO LIMPIA NADA. Partiendo de 3 detecciones en 4 s:
+  #
+  #     umbral   POSIBLE ATRACO   falsas alarmas
+  #      0,25         8/12             3/13
+  #      0,30         6/12             3/13     -2 positivos, 0 falsas menos
+  #      0,35         6/12             3/13     -2 positivos, 0 falsas menos
+  #      0,40         3/12             2/13     -5 positivos, 1 falsa menos
+  #      0,50         1/12             2/13     -7 positivos, 1 falsa menos
+  #
+  # El negativo mas alto puntua 0,64 y DIEZ de los doce positivos quedan por
+  # debajo: todo umbral que borre ese falso positivo borra antes diez buenos.
+  # La persistencia si separa. Al mismo recall de 6/12:
+  #     umbral 0,35 · 3 detecciones -> 3/13 falsas
+  #     umbral 0,25 · 5 detecciones -> 2/13 falsas
+  # ADVERTENCIA SOBRE DONDE CALIBRAR. El barrido offline corria el detector
+  # en TODOS los cuadros; el pipeline solo lo corre en S1+. Un conteo
+  # calibrado offline NO transfiere: predecia 6/12 en el nivel alto y el
+  # pipeline dio 3/12. Los valores de abajo estan calibrados sobre los
+  # `*_detecciones.csv` que escribe el propio pipeline, que ya llevan dentro
+  # el gating de estados.
+  sostenido:
+    activo: true
+    umbral: 0.25               # sobre la confianza YA penalizada
+    min_detecciones: 3         # "que vea el arma varias veces seguidas"
+    ventana_seg: 4.0           # -> 7/12 positivos · 2/13 negativos
+
+  # ATRACO ALTAMENTE PROBABLE: mas persistencia sobre el MISMO umbral.
+  # Medido sobre los registros del pipeline, con el nivel bajo ya fijado:
+  #
+  #     regla del nivel alto             POS      NEG
+  #     pico >= 0,65 ..............      1/12     0/13
+  #     4 detecciones en 4 s ......      6/12     2/13
+  #     5 detecciones en 4 s ......      4/12     1/13
+  #     6 detecciones en 4 s ......      3/12     1/13
+  #     7 detecciones en 4 s ......      3/12     0/13   <- esta
+  #     8 detecciones en 4 s ......      2/12     0/13
+  #
+  # A 2 fps, 7 detecciones en 4 s son 7 cajas en 8 oportunidades: el arma
+  # tiene que estar ahi de forma practicamente continua. Es el nivel FIABLE
+  # (cero falsas alarmas en 19 minutos de operacion normal) a cambio de
+  # recall; el nivel bajo es el sensible.
+  alto:
+    min_detecciones: 7
+    ventana_seg: 4.0
+
+  # Segunda via al nivel alto: un avistamiento muy nitido, aunque sea corto.
+  # Sobre ESTE material no aporta ningun positivo extra (los que superan 0,65
+  # ya entran por persistencia), pero cubre el caso del atraco breve y no
+  # cuesta nada. No bajar de 0,65: el negativo mas alto llega a 0,56 y el
+  # margen ya es estrecho.
+  pico_alto: 0.65
+
+  # Latido en S0: cubre que el encargado haya salido de cuadro, y un arma
+  # sobre el mostrador sin nadie sujetandola.
+  latido:
+    activo: true
+    periodo_seg: 5
+    imgsz: 416
+
+  # fps 2 e imgsz 416 son los valores con los que se calibro `sostenido`:
+  # cambiarlos invalida `min_detecciones`. Coste: 45 ms x 2 = 0,09 s por
+  # segundo de video.
+  # `margen_crop` y `max_crops` solo se usan si modo = "recorte".
+  activo:
+    fps: 2
+    imgsz: 416
+    margen_crop: 0.20
+    max_crops: 2
+
+# -----------------------------------------------------------------------------
+# POSE  (YOLOv8n-pose, 17 puntos clave)
+#
+#   Es la capa mas limpia del sistema: con >=2 senales se activo en 1 de 1149
+#   ventanas de material normal. Reemplaza al detector de personas en S1+ por
+#   solo un 9 % de coste adicional.
+# -----------------------------------------------------------------------------
+pose:
+  activo: true
+  conf_keypoint: 0.5
+  extension_min: 0.88        # dist(hombro,muneca) / (brazo+antebrazo); 1,0 = recto
+  alejamiento_factor: 1.15   # la muneca debe estar lejos del torso
+  radio_apuntado: 0.9        # el rayo debe pasar cerca del torso del apuntado
+  alcance_max_factor: 3.0
+  # Distancia MINIMA al objetivo, en alturas de persona. Apuntar y alcanzar
+  # algo a traves del mostrador tienen la misma geometria; lo que los distingue
+  # es la distancia. Una transaccion acaba con la mano junto a la otra persona,
+  # apuntar mantiene la distancia.
+  dist_min_objetivo: 0.9
+  sostenido_min_seg: 0.5
+
+  # RETIRADA: la senal `manos_arriba`. Sobre operacion normal se activo 24 veces
+  # en un solo video --en una tienda la gente levanta el brazo a cada rato para
+  # alcanzar productos del estante-- y CERO veces en los videos de incidente.
+  # Solo producia falsos positivos.
+
+# -----------------------------------------------------------------------------
+# FUSION -> evento
+#
+#   Tres niveles por CONVERGENCIA DE SENALES. El numero de sospechosos es un
+#   campo del evento (multiple_suspects), no un tipo aparte.
+#
+#     ACTIVIDAD NORMAL ......... todo lo demas. No emite evento.
+#     POSIBLE ATRACO ........... arma sostenida, o apuntar + sumision.
+#     ATRACO ALTAMENTE PROBABLE  arma muy persistente o con pico alto, u otra
+#                                senal de postura junto al arma.
+# -----------------------------------------------------------------------------
+fusion:
+  # ----------------------------------------------------------------------
+  # SIN COMPUERTA DE PERSONAS
+  #
+  # La compuerta (">= 2 personas" para salir de S0) se diseno para proteger
+  # al clasificador de violencia, que costaba 460-740 ms por llamada. Ese
+  # modelo ya no esta, y el coste dejo de ser el criterio: siempre activo
+  # cuesta 0,45 s/s, menos de la mitad del presupuesto de tiempo real.
+  #
+  # MEDIDO sobre el corpus completo de 30 videos (12 con arma + 18 de
+  # operacion normal, de los cuales 4 son camaras EN PICADO):
+  #
+  #                      positivos        NEG frontales     NEG en picado
+  #                                           (14)               (4)
+  #   compuerta >= 2   7/12 · alto 3/12   3/14 · alto 0/14  1/4 · alto 1/4
+  #   siempre activo   8/12 · alto 4/12   3/14 · alto 0/14  3/4 · alto 2/4
+  #
+  # En CAMARA FRONTAL las falsas alarmas son IDENTICAS --3/14, y cero en el
+  # nivel alto-- y siempre activo gana un positivo en cada nivel. Por eso
+  # queda activado.
+  #
+  # Lo que la compuerta costaba: tres positivos pasaban el 100 % del video en
+  # S0, donde el arma solo se mira cada 5 s y sin contexto de personas, porque
+  # el detector solo veia UNA persona (en 07_ConArma y 12_ConCuchillo el que
+  # atiende no se detecta tras el mostrador, y 11_ConArmayEmpujon dura 4,9 s).
+  #
+  # >>> PONLO EN false SI LA CAMARA ESTA EN PICADO <<<
+  # Con vista desde arriba, siempre activo pasa de 1/4 a 3/4 falsas alarmas y
+  # de 1/4 a 2/4 en el nivel alto. La vista en picado es mala para este
+  # detector en cualquier caso (el nivel alto no esta limpio ni con compuerta),
+  # pero sin compuerta es peor.
+  #
+  # Se midio tambien la compuerta en >= 1 persona: 6/12 positivos, PEOR que
+  # ambas. Al entrar antes en S1 el mapa de fondo acumula mas detecciones y
+  # el filtro de fondo estatico acaba suprimiendo armas reales.
+  # ----------------------------------------------------------------------
+  siempre_activo: true
+  min_personas_activar: 2      # solo se usa si siempre_activo es false
+
+  ventana_decision_seg: 5.0
+  evaluar_cada_seg: 1.0
+  atendientes_fijos: 1         # "siempre hay alguien atendiendo" -> atacantes = pc - 1
+  cooldown_seg: 30             # no repetir el mismo tipo; una escalada si pasa
+
+evidencia:
+  pre_segundos: 10
+  post_segundos: 5
+  fps_clip: 10
+  solo_si_notifica: true       # no se guarda clip de ACTIVIDAD NORMAL
+
+# Opcional y MANUAL. Solo rellena el campo `zone`; no participa en decisiones.
+zonas: {}
+
+identidad:
+  business_id: business-001
+  camera_id: cam-01
+
+salida:
+  # `dir_eventos` es ahora un AREA DE PASO, no un almacen: el clip se escribe
+  # ahi porque cv2.VideoWriter necesita un archivo, se sube a Cloudinary, y se
+  # borra junto al JSON del evento en cuanto Supabase confirma. Si la
+  # publicacion falla, las copias se quedan como respaldo.
+  dir_videos: videos/salida
+  dir_eventos: eventos
+
+  # El video anotado sigue disponible --el endpoint lo pide con ?anotado=true--
+  # pero por defecto el worker pasa --sin-video: dobla el trabajo y el disco,
+  # y para la simulacion no aporta.
+  guardar_video_anotado: true
+
+  # CSV de diagnostico (una fila por ventana y una por deteccion). Fueron
+  # imprescindibles para calibrar el modelo, pero en el backend solo dejan
+  # basura en el contenedor. Ponlo en true si hay que depurar una corrida.
+  guardar_csv: false
+

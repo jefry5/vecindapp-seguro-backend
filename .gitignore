@@ -51,8 +51,11 @@ htmlcov/
 # ignorar paquetes de Python con el mismo nombre)
 /data/
 /datasets/
-/models/
-*.pt
+# OMITIDO: los pesos SI se versionan, por decision de Cristian Morales
+# (23-10-2026). jefry5 los habia excluido aqui. Ver INFORME-MIGRACION.md.
+# /models/
+# OMITIDO tambien *.pt: los 3 pesos de models/ se versionan.
+# *.pt
 *.pth
 *.onnx
 *.ckpt
@@ -71,3 +74,11 @@ Thumbs.db
 
 # Configuración local de agentes
 .claude/settings.local.json
+
+# Secretos y artefactos de ejecucion
+.env
+logs/
+
+# Pesos del modelo: se versionan A PROPOSITO (regla omitida, ver
+# INFORME-MIGRACION.md). Si se decide no versionarlos, descomentar:
+# models/

@@ -8,7 +8,7 @@ Se ejecuta con la fábrica para no construir la aplicación al importar::
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from vecindapp.api import health
+from vecindapp.api import ejecutar_modelo, health
 from vecindapp.api.errors import register_error_handlers
 from vecindapp.core.config import Settings, get_settings
 from vecindapp.core.logging_setup import configure_logging
@@ -37,4 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(health.router)
+    # El disparador del modelo. Importar este módulo NO carga torch ni los
+    # pesos: sólo lanza un proceso aparte cuando llega una petición.
+    app.include_router(ejecutar_modelo.router)
     return app

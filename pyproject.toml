@@ -5,12 +5,25 @@ description = "Backend de VecindApp Seguro: API e integración del modelo de det
 readme = "README.md"
 # Una sola versión menor para que backend y modelo compartan intérprete.
 # Ver docs/decisiones.md (Python 3.13).
-requires-python = ">=3.13,<3.14"
+# OMITIDO el requisito de 3.13: en la maquina de desarrollo solo hay 3.11 y
+# es el interprete donde el modelo esta probado. Ver INFORME-MIGRACION.md.
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "fastapi>=0.146.0",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
     "uvicorn[standard]>=0.54.0",
+    # --- modelo de deteccion -------------------------------------------------
+    # torch/torchvision se instalan desde el indice CPU de PyTorch:
+    #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+    "ultralytics>=8.3.0",
+    "opencv-python>=4.8.0",
+    "lap>=0.5.12",
+    "PyYAML>=6.0",
+    "numpy>=1.24",
+    # --- publicacion de evidencias -------------------------------------------
+    "cloudinary>=1.40",
+    "python-dotenv>=1.0",
 ]
 
 [build-system]
