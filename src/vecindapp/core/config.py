@@ -9,7 +9,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -31,15 +31,54 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Orígenes explícitos separados por comas. No se admite "*".
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
-    # Regla del piloto: radio de alertas cercanas desde el establecimiento.
-    # Todavía no lo consume ningún módulo.
+    # Regla del piloto: radio de alertas cercanas desde el establecimiento,
+    # inclusivo y en línea recta.
     nearby_alert_radius_m: int = Field(default=500, gt=0)
+    # URL de conexión a la base de datos (PostgreSQL / Supabase o SQLite para pruebas)
+    database_url: SecretStr | None = Field(default=None)
 
-    @field_validator("cors_allowed_origins", mode="before")
+    # --- Acceso ---------------------------------------------------------------
+    # Firma las pruebas de invitación (AUTH-INVITE). Sin ella no se pueden
+    # registrar autoridades. Genera una con: python -c "import secrets;
+    # print(secrets.token_urlsafe(48))"
+    secret_key: SecretStr | None = Field(default=None)
+    session_ttl_hours: int = Field(default=12, gt=0)
+    session_remember_days: int = Field(default=30, gt=0)
+    invitation_token_ttl_minutes: int = Field(default=30, gt=0)
+    idempotency_ttl_hours: int = Field(default=24, gt=0)
+    password_min_length: int = Field(default=8, ge=8)
+
+    # --- Consultas ------------------------------------------------------------
+    page_size_default: int = Field(default=20, gt=0)
+    page_size_max: int = Field(default=100, gt=0)
+
+    # --- Decisiones -----------------------------------------------------------
+    # Catálogo provisional de motivos de descarte, hasta que el equipo acuerde
+    # el definitivo. Separados por comas.
+    dismissal_reasons: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["incorrect_detection", "no_risk_observed", "duplicate", "other"]
+    )
+
+    # --- Integración con el modelo (tabla que escribe su servicio) ------------
+    model_events_table: str = "eventos"
+    # Productor y cámara a los que se atribuyen sus filas: `eventos` no guarda
+    # cámara. Deben existir (los crea el seed) y coincidir con `identidad` en
+    # config_modelo.yaml.
+    model_producer_id: str = "prd-modelo-local"
+    model_camera_id: str = "cam-01"
+    # Igual que `fusion.atendientes_fijos` en config_modelo.yaml: el modelo
+    # calcula atacantes = personas - atendientes, y `eventos` no los guarda.
+    model_fixed_attendants: int = Field(default=1, ge=0)
+    model_import_batch_size: int = Field(default=100, gt=0)
+    # Cada cuántos segundos la API importa en segundo plano lo nuevo de la
+    # tabla del modelo. 0 lo desactiva (p. ej. si se usa el comando aparte).
+    model_import_interval_seconds: float = Field(default=0, ge=0)
+
+    @field_validator("cors_allowed_origins", "dismissal_reasons", mode="before")
     @classmethod
-    def _split_origins(cls, value: object) -> object:
+    def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
     @field_validator("cors_allowed_origins")

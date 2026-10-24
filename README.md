@@ -1,17 +1,18 @@
 # VecindApp Seguro — Backend
 
-CLOUDINARY_URL=cloudinary://163672787993468:HDxytyPSVG1tCb2K2h8Pz64ZhJU@jjnzmvat
-CLOUDINARY_CARPETA_CLIPS=vecindapp/evidencias
+API en Python (FastAPI) de VecindApp Seguro y, en un módulo separado, el modelo
+de detección. Los clientes web y móvil están en otros repositorios y consumen
+esta API.
 
+> **Estado:** funciona la API `/api/v1` sobre PostgreSQL de Supabase: acceso y
+> cuenta, negocio, equipos y cámaras, incidencias, decisiones de la autoridad,
+> avisos y sincronización. Las detecciones que guarda el modelo se importan
+> solas. **No están implementados** los flujos que dependen de terceros
+> (verificación por correo, recuperación de contraseña, notificaciones push)
+> ni el límite de intentos (429). Ver [Pendientes](#pendientes).
 
-API en Python (FastAPI) de VecindApp Seguro. En este mismo repositorio se
-integrará el modelo de detección, en un módulo separado. Los clientes web y
-móvil están en otros repositorios y consumen esta API.
-
-> **Estado (ME-17):** configuración inicial. Solo funcionan la aplicación,
-> la configuración, CORS, el logging, el manejo básico de errores y `/health`.
-> No hay autenticación, incidencias, notificaciones, base de datos,
-> almacenamiento ni modelo integrados. Ver [Decisiones pendientes](#decisiones-pendientes).
+La referencia de cada endpoint (verbo, URL, body, cabeceras y autorización)
+está en [ENDPOINTS.md](ENDPOINTS.md).
 
 ## Requisitos
 
@@ -21,6 +22,8 @@ móvil están en otros repositorios y consumen esta API.
   Python del sistema. Es la versión donde el modelo está probado; ver
   [docs/decisiones.md](docs/decisiones.md).
 - Git.
+- Un proyecto de [Supabase](https://supabase.com/) (el plan gratuito basta) o
+  la cadena de conexión del proyecto del equipo.
 
 Instalar uv (Windows, PowerShell):
 
@@ -30,44 +33,190 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 Linux/macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 
-## Instalación desde un clon limpio
+## Levantar el backend
+
+### 1. Instalar
 
 ```bash
 git clone https://github.com/jefry5/vecindapp-seguro-backend.git
 cd vecindapp-seguro-backend
 uv sync --locked          # crea .venv con las versiones exactas de uv.lock
-cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 ```
 
 `--locked` falla si `uv.lock` no corresponde a `pyproject.toml`, en lugar de
 actualizarlo sin avisar.
 
-## Configuración
+### 2. Configurar `.env`
 
-Variables con prefijo `VECINDAPP_`, leídas del entorno o de `.env`. `.env` no
-se versiona. La referencia es [`.env.example`](.env.example):
+```bash
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+```
 
-| Variable | Por defecto | Uso |
-|---|---|---|
-| `VECINDAPP_ENVIRONMENT` | `development` | `development`, `test` o `production`. OpenAPI solo se publica en `development` |
-| `VECINDAPP_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
-| `VECINDAPP_CORS_ALLOWED_ORIGINS` | vacío (sin CORS) | Orígenes exactos separados por comas. Se rechaza `*` |
-| `VECINDAPP_NEARBY_ALERT_RADIUS_M` | `500` | Radio de alertas cercanas en metros. Todavía no lo usa ningún módulo |
+Rellena las dos variables obligatorias. El resto ya trae valores válidos
+para desarrollo; cada una está explicada en [`.env.example`](.env.example).
 
-Si una variable no es válida, la aplicación no arranca y muestra cuál es.
+- **`VECINDAPP_DATABASE_URL`**: en el panel de Supabase, botón **Connect →
+  Session pooler**. Copia la cadena, cambia `postgresql://` por
+  `postgresql+psycopg://` y pon la contraseña de la base:
 
-## Ejecutar la API
+  ```
+  postgresql+psycopg://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
+  ```
+
+  No sirven la URL `https://<ref>.supabase.co`, el *Transaction pooler*
+  (puerto 6543) ni la conexión directa `db.<ref>.supabase.co`, que en el plan
+  gratuito suele ser solo IPv6.
+- **`VECINDAPP_SECRET_KEY`**: firma las invitaciones de autoridades. Genera
+  una con:
+
+  ```bash
+  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+
+### 3. Preparar la base de datos
+
+Solo la primera vez en cada proyecto de Supabase. **Si te conectas a uno que
+ya está preparado (el del equipo), sáltate este paso.**
+
+```bash
+uv run alembic upgrade head                       # crea las 25 tablas del backend
+uv run python -m vecindapp.integrations.db.seed   # carga los datos de ejemplo
+```
+
+Y crea la tabla `eventos`, donde escribe el modelo: pega
+[`supabase_tabla_eventos.sql`](supabase_tabla_eventos.sql) en el **SQL Editor**
+de Supabase y ejecútalo. Alembic no gestiona esa tabla (ver
+[Base de datos](#base-de-datos)).
+
+El seed muestra las contraseñas de las cuentas de ejemplo y un código de
+invitación **una sola vez**: guárdalos. En la base solo quedan sus hashes.
+
+### 4. Arrancar
 
 ```bash
 uv run uvicorn vecindapp.main:create_app --factory --reload
 ```
 
-- Salud: <http://127.0.0.1:8000/health> → `{"status": "ok"}`
-- OpenAPI (solo en `development`): <http://127.0.0.1:8000/docs> y
-  <http://127.0.0.1:8000/openapi.json>
+### 5. Comprobar
 
-`/health` solo indica que el proceso responde. **No** comprueba base de
-datos, almacenamiento ni modelo, porque todavía no existen.
+- <http://127.0.0.1:8000/health> → `{"status": "ok"}`. Solo indica que el
+  proceso responde; **no** comprueba la base de datos.
+- <http://127.0.0.1:8000/docs>: documentación interactiva (solo con
+  `VECINDAPP_ENVIRONMENT=development`). Para Postman, importa
+  <http://127.0.0.1:8000/openapi.json>.
+- `POST /api/v1/access/sessions` con una cuenta del seed devuelve un token
+  `session`; las demás rutas lo piden como `Authorization: Bearer <session>`.
+  Ver [ENDPOINTS.md](ENDPOINTS.md).
+
+### Problemas frecuentes
+
+| Síntoma | Causa |
+|---|---|
+| `/api/v1/...` responde 503 `SERVICE_UNAVAILABLE` | Falta `VECINDAPP_DATABASE_URL` en `.env` |
+| Validar invitación o registrar autoridad responde 503 | Falta `VECINDAPP_SECRET_KEY` |
+| La API no arranca y nombra una variable | Esa variable tiene un valor no válido en `.env` |
+| Error de conexión al migrar o arrancar | La URL no es la del *Session pooler* o la contraseña tiene `@ / ? #` sin codificar (`%40 %2F %3F %23`) |
+| `relation "accounts" does not exist` | Falta `uv run alembic upgrade head` |
+| El seed dice "Los datos de ejemplo ya existen" | Ya se cargaron antes; las contraseñas no se vuelven a mostrar |
+| El log avisa "No existe la tabla eventos" | Falta ejecutar `supabase_tabla_eventos.sql`; el resto de la API funciona |
+
+## Configuración
+
+La API lee las variables con prefijo `VECINDAPP_` del entorno o de `.env`.
+`.env` no se versiona. Si una variable no es válida, la aplicación no arranca
+y muestra cuál es. La referencia comentada es [`.env.example`](.env.example).
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `VECINDAPP_DATABASE_URL` | vacío | **Obligatoria.** PostgreSQL de Supabase (`postgresql+psycopg://`, Session pooler). SQLite solo para pruebas |
+| `VECINDAPP_SECRET_KEY` | vacío | **Obligatoria para registrar autoridades.** Firma los tokens de invitación |
+| `VECINDAPP_ENVIRONMENT` | `development` | `development`, `test` o `production`. `/docs` solo se publica en `development` |
+| `VECINDAPP_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+| `VECINDAPP_CORS_ALLOWED_ORIGINS` | vacío (sin CORS) | Orígenes exactos separados por comas. Se rechaza `*` |
+| `VECINDAPP_NEARBY_ALERT_RADIUS_M` | `500` | Radio de los avisos cercanos, en metros |
+| `VECINDAPP_SESSION_TTL_HOURS` | `12` | Duración de una sesión |
+| `VECINDAPP_SESSION_REMEMBER_DAYS` | `30` | Duración de una sesión iniciada con `remember: true` |
+| `VECINDAPP_INVITATION_TOKEN_TTL_MINUTES` | `30` | Validez del token que devuelve la validación de una invitación |
+| `VECINDAPP_IDEMPOTENCY_TTL_HOURS` | `24` | Cuánto se recuerda una `Idempotency-Key` |
+| `VECINDAPP_PASSWORD_MIN_LENGTH` | `8` | Longitud mínima de contraseña (no menos de 8) |
+| `VECINDAPP_PAGE_SIZE_DEFAULT` | `20` | Tamaño de página sin `limit` |
+| `VECINDAPP_PAGE_SIZE_MAX` | `100` | `limit` máximo |
+| `VECINDAPP_DISMISSAL_REASONS` | `incorrect_detection,no_risk_observed,duplicate,other` | Motivos de descarte aceptados (catálogo provisional) |
+| `VECINDAPP_MODEL_EVENTS_TABLE` | `eventos` | Tabla donde escribe el modelo |
+| `VECINDAPP_MODEL_PRODUCER_ID` | `prd-modelo-local` | Productor al que se atribuyen sus filas |
+| `VECINDAPP_MODEL_CAMERA_ID` | `cam-01` | Cámara a la que se atribuyen (debe coincidir con `config_modelo.yaml`) |
+| `VECINDAPP_MODEL_FIXED_ATTENDANTS` | `1` | Atendientes que se restan a las personas detectadas para contar atacantes |
+| `VECINDAPP_MODEL_IMPORT_BATCH_SIZE` | `100` | Filas por pasada de importación |
+| `VECINDAPP_MODEL_IMPORT_INTERVAL_SECONDS` | `0` (`10` en `.env.example`) | Cada cuántos segundos la API importa lo nuevo. `0` la desactiva |
+
+El servicio del modelo usa además `VECINDAPP_MAX_ANALISIS`, `CLOUDINARY_*` y
+`SUPABASE_*`. La API `/api/v1` no las necesita: ver
+[Modelo de detección](#modelo-de-detección).
+
+## Base de datos
+
+PostgreSQL de Supabase con **SQLAlchemy 2.0**, driver **psycopg 3** y
+migraciones con **Alembic**. Las pruebas usan SQLite.
+
+- **Tablas del backend (25):** las crea la migración
+  [`0001_initial_schema.py`](migrations/versions/0001_initial_schema.py) a
+  partir de [`integrations/db/models.py`](src/vecindapp/integrations/db/models.py).
+- **RLS activado sin políticas** en todas ellas: la API pública de Supabase
+  (claves `anon` y `publishable`) no puede leerlas; solo el backend, con su
+  conexión directa. El panel de Supabase sí las muestra.
+- **Tabla `eventos`:** es del servicio del modelo y se crea con
+  [`supabase_tabla_eventos.sql`](supabase_tabla_eventos.sql). Alembic la
+  ignora (no la crea ni la borra) y el backend solo la lee, en
+  [`integrations/model_events.py`](src/vecindapp/integrations/model_events.py).
+  Con la API levantada, cada `VECINDAPP_MODEL_IMPORT_INTERVAL_SECONDS` se
+  convierten sus filas nuevas en eventos, evidencias y avisos. También se
+  puede lanzar a mano:
+
+  ```bash
+  uv run python -m vecindapp.services.model_import            # una pasada
+  uv run python -m vecindapp.services.model_import --loop 10  # cada 10 s
+  ```
+
+```bash
+uv run alembic upgrade head                           # aplicar migraciones pendientes
+uv run alembic check                                  # ¿coinciden modelos y base?
+uv run alembic revision --autogenerate -m "mensaje"  # generar nueva migración
+uv run alembic downgrade -1                           # revertir última migración
+```
+
+### Datos de ejemplo
+
+`uv run python -m vecindapp.integrations.db.seed` crea, si no existen:
+
+| Dato | Ids | Para qué |
+|---|---|---|
+| Institución y región | `inst-demo`, `reg-demo` | La autoridad solo ve los negocios de sus regiones |
+| Productor del modelo | `prd-modelo-local` | La API solo acepta detecciones de productores registrados |
+| Negocio con equipo y cámara | `business-001`, `dev-01`, `cam-01` | Recibe las detecciones del modelo (coincide con `config_modelo.yaml`) |
+| Negocio vecino a ~180 m | `biz-vecino-demo` | Prueba los avisos cercanos (radio de 500 m) |
+| Cuentas | `negocio@`, `vecino@`, `autoridad@example.test` | Una por rol; contraseñas al azar, mostradas una vez |
+| Invitación | `VCN-…` (5 usos, 30 días) | Registrar más autoridades |
+
+Con `--password <valor>` las tres cuentas usan esa contraseña. Todo es
+ficticio (dominio `example.test`).
+
+### Administración local
+
+No hay panel de administración: los ámbitos, equipos e invitaciones se crean
+con comandos.
+
+```bash
+uv run python -m vecindapp.services.admin create-institution "Comisaría Centro"
+uv run python -m vecindapp.services.admin create-region "Lima Centro"
+uv run python -m vecindapp.services.admin assign-region <business_id> <region_id>
+uv run python -m vecindapp.services.admin create-device <business_id> "NVR principal"
+uv run python -m vecindapp.services.admin assign-producer <camera_id> <producer_id>
+uv run python -m vecindapp.services.admin create-invitation <institution_id> --region <region_id> --uses 5 --days 30
+```
+
+Un negocio registrado por la API nace sin región (ninguna autoridad lo ve
+hasta `assign-region`) y sin equipos (no puede registrar cámaras hasta
+`create-device`). Una cámara sin productor no recibe detecciones.
 
 ## Verificaciones
 
@@ -85,15 +234,23 @@ formato, sin modificar archivos: `uv run ruff format --check .`.
 
 ```
 src/vecindapp/
-├── main.py           fábrica create_app(): middlewares, errores y rutas
-├── api/              capa HTTP: rutas, esquemas, errores (health.py, errors.py)
-├── core/             configuración (config.py) y logging (logging_setup.py)
-├── services/         lógica de aplicación (vacío)
-├── integrations/     base de datos, almacenamiento, notificaciones (vacío)
-└── inference/        integración del modelo de detección (vacío)
-tests/                pruebas con pytest + TestClient (HTTPX)
-docs/                 decisiones, reglas del producto, modelo, evidencias, contratos
-.agents/skills/       skills para agentes de IA (ver AGENTS.md)
+├── main.py             create_app(): middlewares, errores, rutas e importación en segundo plano
+├── enums.py            valores cerrados del dominio (roles, estados, tipos)
+├── api/                capa HTTP: health, errores, dependencias (sesión Bearer y BD)
+│   ├── v1/             rutas /api/v1: access, context, events, notices
+│   └── ejecutar_modelo.py   rutas que lanzan el modelo
+├── schemas/            esquemas Pydantic de entrada y salida de /api/v1
+├── services/           reglas de negocio (sin FastAPI); admin.py y model_import.py son comandos
+├── core/               configuración, logging y seguridad (hash de contraseñas y tokens)
+├── integrations/
+│   ├── db/             modelos SQLAlchemy, sesión y seed
+│   ├── model_events.py lectura de la tabla `eventos`
+│   └── publicar.py     subida del modelo a Cloudinary y Supabase
+└── inference/          modelo de detección
+migrations/             migraciones de Alembic
+tests/                  pruebas con pytest + TestClient (HTTPX)
+docs/                   decisiones, reglas del producto, modelo, evidencias, datos
+.agents/skills/         skills para agentes de IA (ver AGENTS.md)
 ```
 
 Los límites entre módulos están en [AGENTS.md](AGENTS.md#límites-entre-módulos).
@@ -115,6 +272,9 @@ Vive en `src/vecindapp/inference/` y sus pesos en `models/`, versionados en
 este repositorio. Ver [INFORME-MIGRACION.md](INFORME-MIGRACION.md) para las
 reglas que se omitieron al traerlo, y [docs/modelo.md](docs/modelo.md) para lo
 que hace.
+
+No hace falta para probar la API: `/api/v1` trabaja con lo que ya está en la
+base de datos.
 
 ### Probarlo desde un clon limpio
 
@@ -155,7 +315,7 @@ Hacen falta tres cosas, ninguna incluida en el repositorio:
 
 Con eso, un `POST /ejecutar-modelo/video/1` deja el clip en Cloudinary y una
 fila en la tabla `eventos`, con `clip_public_id` y `clip_url` apuntando al
-vídeo. Eso es lo que consumirá el endpoint de consulta.
+vídeo. La API la importa como evento (ver [Base de datos](#base-de-datos)).
 
 ### Rutas
 
@@ -181,18 +341,18 @@ Las cámaras en picado **no están soportadas**: 3 de 4 vídeos normales dispara
 Cada análisis ocupa ~600 MB de RAM; el tope simultáneo lo fija
 `VECINDAPP_MAX_ANALISIS`.
 
-## Decisiones pendientes
+## Pendientes
 
-Resumen. El detalle está en [docs/decisiones.md](docs/decisiones.md):
+- **Servicios de terceros:** verificación de correo y recuperación de
+  contraseña (proveedor de correo) y notificaciones push. Los avisos se
+  consultan en la app con `/api/v1/me/notices` y `/api/v1/sync/changes`.
+- **Límite de intentos** (429 `RATE_LIMITED`) en login y registro.
+- **Catálogo definitivo** de motivos de descarte (hoy es provisional).
+- **Ciclo de vida de los eventos** (cuándo caducan): sin política acordada.
+- Licencia del repositorio y del modelo, y despliegue.
 
-- Motor de base de datos y modelado de datos → [docs/datos.md](docs/datos.md).
-- Proveedor de almacenamiento de evidencias → [docs/evidencias.md](docs/evidencias.md).
-- Incorporación del modelo y licencia del repositorio → [docs/modelo.md](docs/modelo.md).
-- Contratos de API y formato de errores → [docs/contratos.md](docs/contratos.md).
-- Autenticación y autorización, notificaciones y despliegue.
-
-Las reglas del producto que debe cumplir toda implementación están en
-[docs/reglas-producto.md](docs/reglas-producto.md).
+El detalle de las decisiones está en [docs/decisiones.md](docs/decisiones.md)
+y las reglas del producto en [docs/reglas-producto.md](docs/reglas-producto.md).
 
 ## Desarrollo con agentes de IA
 

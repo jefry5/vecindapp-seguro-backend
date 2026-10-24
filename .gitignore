@@ -7,12 +7,17 @@ env/
 .env
 .env.*
 !.env.example
+*.db
+*.sqlite3
 *.pem
 *.key
 *.p12
 *.pfx
 secrets/
 credentials*.json
+
+# Documento de contratos de la API: se comparte fuera del repositorio
+/ME-ContratosAPI.pdf
 
 # Python y cachés
 __pycache__/
