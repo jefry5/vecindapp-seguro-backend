@@ -150,6 +150,18 @@ recibe su aviso.
 **`PUT /api/v1/me/notices/{event_id}/acknowledgment`** — «Entendido»: registra la lectura del aviso. **No** verifica el evento.
 - Autorización: Bearer. Sin body. Repetirlo conserva la primera hora de lectura.
 
+**`PUT /api/v1/me/subscriptions/{installation_id}`** — Registra la instalación para notificaciones push (Expo).
+- Autorización: Bearer. `installation_id`: identificador local de la instalación (1–128 caracteres).
+- Body: `{"channel": "mobile_push", "registration": {"token": "ExponentPushToken[...]"}}`. Otro formato de token da 422 `INVALID_SUBSCRIPTION`.
+- Repetirlo reemplaza el token; si la instalación era de otra cuenta, pasa a la actual.
+
+**`DELETE /api/v1/me/subscriptions/{installation_id}`** — Deja de enviar push a esa instalación (204). Idempotente; 403 si es de otra cuenta. La app la llama al cerrar sesión.
+
+El envío es interno: cada detección o decisión deja una intención (`notification_intents`) y
+el despachador la manda por Expo Push cada `VECINDAPP_PUSH_DISPATCH_INTERVAL_SECONDS`,
+registrando una entrega por receptor (`deliveries`, `accepted` o `failed`). Texto discreto: sin
+clip ni ubicación; con «ocultar detalles», solo «Atención requerida».
+
 **`GET /api/v1/sync/changes`** — Qué eventos del ámbito cambiaron desde la última consulta (para refrescar sin recargar todo).
 - Autorización: Bearer (negocio o autoridad).
 - Query opcional: `cursor`. La primera vez va sin cursor; guarda el `next_cursor` de la respuesta y envíalo en la siguiente.

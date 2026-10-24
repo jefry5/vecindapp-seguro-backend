@@ -66,6 +66,7 @@ from vecindapp.schemas.events import (
     IngestResult,
     NormalizedDetection,
 )
+from vecindapp.services import push
 from vecindapp.services.common import like_pattern
 from vecindapp.services.context import business_point
 from vecindapp.services.errors import (
@@ -282,6 +283,7 @@ def _materialize_notices(
             for account_id, distance in _nearby_recipients(session, settings, business).items()
         ]
     session.add_all(notices)
+    push.enqueue_intent(session, event.id, event.version)
 
 
 def ingest_detection(

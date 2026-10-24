@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     # tabla del modelo. 0 lo desactiva (p. ej. si se usa el comando aparte).
     model_import_interval_seconds: float = Field(default=0, ge=0)
 
+    # --- Notificaciones push (NTF-DELIVER) -------------------------------------
+    # Cada cuántos segundos se despachan las intenciones pendientes. 0 lo desactiva.
+    push_dispatch_interval_seconds: float = Field(default=0, ge=0)
+    push_dispatch_batch_size: int = Field(default=50, gt=0)
+    push_max_attempts: int = Field(default=5, gt=0)
+    # Opcional: el servicio de Expo acepta envíos sin token; con él, solo los de este proyecto.
+    expo_push_access_token: SecretStr | None = Field(default=None)
+
     @field_validator("cors_allowed_origins", "dismissal_reasons", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:

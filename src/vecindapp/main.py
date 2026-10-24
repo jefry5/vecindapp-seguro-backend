@@ -20,33 +20,43 @@ from vecindapp.api.errors import API_PREFIX, assign_request_id, register_error_h
 from vecindapp.core.config import Settings, get_settings
 from vecindapp.core.logging_setup import configure_logging
 from vecindapp.services.model_import import run_once
+from vecindapp.services.push import run_dispatch_once
 
 logger = logging.getLogger(__name__)
 
 
-async def _import_model_events(settings: Settings, interval: float) -> None:
-    """Importa periódicamente la tabla del modelo, en un hilo aparte.
+async def _run_periodically(
+    job: Callable[[Settings], object], settings: Settings, interval: float, label: str
+) -> None:
+    """Ejecuta un trabajo síncrono cada ``interval`` segundos, en un hilo aparte.
 
-    La consulta es síncrona; ``to_thread`` evita bloquear el bucle de eventos.
-    Un fallo se registra y el ciclo continúa.
+    ``to_thread`` evita bloquear el bucle de eventos. Un fallo se registra y el
+    ciclo continúa.
     """
     while True:
         try:
-            await asyncio.to_thread(run_once, settings)
+            await asyncio.to_thread(job, settings)
         except Exception:
-            logger.exception("Falló la importación de eventos del modelo")
+            logger.exception("Falló %s", label)
         await asyncio.sleep(interval)
 
 
 def _lifespan(settings: Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        task = None
-        interval = settings.model_import_interval_seconds
-        if interval > 0 and settings.database_url is not None:
-            task = asyncio.create_task(_import_model_events(settings, interval))
+        jobs = [
+            (run_once, settings.model_import_interval_seconds, "la importación del modelo"),
+            (run_dispatch_once, settings.push_dispatch_interval_seconds, "el envío de push"),
+        ]
+        tasks = []
+        if settings.database_url is not None:
+            tasks = [
+                asyncio.create_task(_run_periodically(job, settings, interval, label))
+                for job, interval, label in jobs
+                if interval > 0
+            ]
         yield
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task

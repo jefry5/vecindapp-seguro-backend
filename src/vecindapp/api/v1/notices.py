@@ -1,17 +1,25 @@
 """Módulo 5 — Avisos en la app y sincronización.
 
-Fuera de alcance por depender de un proveedor de push: NTF-SUBSCRIBE,
-NTF-UNSUBSCRIBE, NTF-RETRY y NTF-STATUS.
+NTF-SUBSCRIBE y NTF-UNSUBSCRIBE registran la instalación para push (Expo);
+el envío (NTF-DELIVER) es interno, en ``services.push``. Fuera de alcance:
+NTF-RETRY y NTF-STATUS.
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from vecindapp.api.deps import CurrentActor, DbSession, SettingsDep
 from vecindapp.enums import NoticeKind
-from vecindapp.schemas.notices import AckResult, NoticeDetail, NoticePage, SyncResult
-from vecindapp.services import notices
+from vecindapp.schemas.notices import (
+    AckResult,
+    NoticeDetail,
+    NoticePage,
+    SubscriptionIn,
+    SubscriptionResult,
+    SyncResult,
+)
+from vecindapp.services import notices, push
 
 router = APIRouter(tags=["avisos"])
 
@@ -55,3 +63,30 @@ def sync_changes(
     cursor: Annotated[str | None, Query()] = None,
 ) -> SyncResult:
     return notices.sync_changes(db, settings, actor, cursor)
+
+
+InstallationId = Annotated[str, Path(min_length=1, max_length=128)]
+
+
+@router.put(
+    "/me/subscriptions/{installation_id}",
+    summary="NTF-SUBSCRIBE — Registrar la instalación para notificaciones push",
+)
+def subscribe(
+    installation_id: InstallationId, body: SubscriptionIn, actor: CurrentActor, db: DbSession
+) -> SubscriptionResult:
+    result = push.subscribe(db, actor, installation_id, body)
+    db.commit()
+    return result
+
+
+@router.delete(
+    "/me/subscriptions/{installation_id}",
+    status_code=204,
+    response_class=Response,
+    summary="NTF-UNSUBSCRIBE — Dejar de enviar push a la instalación",
+)
+def unsubscribe(installation_id: InstallationId, actor: CurrentActor, db: DbSession) -> Response:
+    push.unsubscribe(db, actor, installation_id)
+    db.commit()
+    return Response(status_code=204)

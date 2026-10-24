@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from vecindapp.enums import ChangeKind, NoticeKind, ReviewStatus, Severity
+from vecindapp.schemas.common import InputModel
 from vecindapp.schemas.events import BusinessRef
 
 
@@ -65,3 +66,19 @@ class SyncResult(BaseModel):
     changes: list[ChangeOut]
     next_cursor: str
     resync_required: bool
+
+
+class PushRegistration(InputModel):
+    """Registro opaco del proveedor (token de Expo Push): secreto, nunca se devuelve."""
+
+    token: str = Field(min_length=1, max_length=255)
+
+
+class SubscriptionIn(InputModel):
+    channel: Literal["mobile_push", "web_push"]
+    registration: PushRegistration
+
+
+class SubscriptionResult(BaseModel):
+    installation_id: str
+    status: Literal["active"]
