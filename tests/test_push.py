@@ -168,7 +168,7 @@ def test_dispatch_sends_once_and_records_accepted_delivery(db: Session, settings
     assert push.dispatch_pending(db, settings, sender) == 0
 
     assert len(sender.sent) == 1
-    assert sender.sent[0].data == {"event_id": "evt-1", "kind": "own"}
+    assert sender.sent[0].data == {"event_id": "evt-1", "kind": "own", "status": "pending"}
     delivery = db.scalar(select(Delivery))
     assert delivery is not None and delivery.status == "accepted"
 

@@ -18,11 +18,15 @@ from vecindapp.integrations.db.models import (
     Device,
     Event,
     Institution,
+    Notice,
+    NotificationIntent,
     Producer,
     ReviewPresence,
 )
+from vecindapp.integrations.expo_push import PushMessage, PushTicket
 from vecindapp.schemas.events import CorrectIn, DecideIn
-from vecindapp.services import decisions, events, presence
+from vecindapp.schemas.notices import PushRegistration, SubscriptionIn
+from vecindapp.services import decisions, events, presence, push
 from vecindapp.services.errors import ForbiddenError, NotFoundError
 from vecindapp.services.scope import Actor
 
@@ -78,7 +82,13 @@ def _actor(
 def event(db: Session) -> Event:
     owner = _account("owner", Role.BUSINESS)
     business = Business(
-        id="biz-1", owner_account_id=owner.id, name="B", category="C", version=1, region_id="reg-1"
+        id="biz-1",
+        owner_account_id=owner.id,
+        name="Bodega Sol",
+        category="C",
+        version=1,
+        region_id="reg-1",
+        address_label="Av. Sol 123",
     )
     device = Device(id="dev-1", business_id=business.id, name="D")
     camera = Camera(
@@ -183,3 +193,45 @@ def test_activity_shows_each_decision_outcome(
     activity = events.get_event(db, actor, event.id).activity
     decided = [(entry.outcome, entry.reason) for entry in activity if entry.outcome]
     assert decided == [(DecisionOutcome.CONFIRMED, None), (DecisionOutcome.DISMISSED, "duplicate")]
+
+
+class RecordingSender:
+    def __init__(self) -> None:
+        self.sent: list[PushMessage] = []
+
+    def send(self, messages: list[PushMessage]) -> list[PushTicket]:
+        self.sent += messages
+        return [PushTicket(ok=True) for _ in messages]
+
+
+def test_confirmation_notifies_the_other_authorities(
+    db: Session, settings: Settings, event: Event
+) -> None:
+    for account_id in ("aut-1", "aut-2"):
+        db.add(Notice(event_id=event.id, recipient_id=account_id, kind="authority", revision=1))
+        registration = PushRegistration(token=f"ExponentPushToken[{account_id}]")
+        push.subscribe(
+            db,
+            _actor(account_id),
+            f"ins-{account_id}",
+            SubscriptionIn(channel="mobile_push", registration=registration),
+        )
+    db.commit()
+    decisions.decide(
+        db,
+        settings,
+        _actor("aut-1"),
+        event.id,
+        DecideIn(outcome=DecisionOutcome.CONFIRMED, expected_version=1),
+        "k-1",
+    )
+    db.query(NotificationIntent).filter(NotificationIntent.revision == 1).delete()
+    db.commit()
+
+    sender = RecordingSender()
+    push.dispatch_pending(db, settings, sender)
+
+    assert [message.token for message in sender.sent] == ["ExponentPushToken[aut-2]"]
+    assert sender.sent[0].title == "Atraco confirmado"
+    assert sender.sent[0].body == "Bodega Sol · Av. Sol 123. Acude al lugar."
+    assert sender.sent[0].data["status"] == "confirmed"

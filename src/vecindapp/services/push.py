@@ -8,6 +8,8 @@ después del commit, una ``Delivery`` por receptor y revisión.
 Reglas:
 - El mensaje es discreto: sin clip, ubicación exacta ni datos del negocio de
   origen. Con «ocultar detalles» solo dice «Atención requerida».
+- Excepción: al confirmar, las demás autoridades reciben el negocio y la
+  dirección para acudir (Figma 522:7367); el vecino nunca los recibe.
 - ``accepted`` (Expo lo aceptó) no es entrega ni lectura.
 - Reintentar una intención no duplica entregas ya registradas.
 """
@@ -21,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from vecindapp.core.config import Settings
 from vecindapp.enums import (
+    DecisionOutcome,
     DeliveryChannel,
     DeliveryStatus,
     NoticeKind,
@@ -29,6 +32,8 @@ from vecindapp.enums import (
 )
 from vecindapp.integrations.db.models import (
     Account,
+    Business,
+    Decision,
     Delivery,
     Event,
     Notice,
@@ -53,6 +58,11 @@ _TYPE_LABELS = {
 }
 
 _DISCREET = ("VecindApp Seguro", "Atención requerida. Abre la app para ver los detalles.")
+_CONFIRMED_DISCREET = ("Incidencia confirmada", "Abre VecindApp para ver el evento y la ubicación.")
+_CONFIRMED_LABELS = {
+    "possible_robbery": "Atraco confirmado",
+    "possible_multiple_robbery": "Atraco múltiple confirmado",
+}
 
 
 # -----------------------------------------------------------------------------
@@ -99,7 +109,20 @@ def enqueue_intent(session: Session, event_id: str, revision: int) -> None:
     session.add(NotificationIntent(event_id=event_id, revision=revision))
 
 
-def _content(event: Event, notice: Notice, hide_details: bool) -> tuple[str, str]:
+def _content(
+    event: Event, notice: Notice, hide_details: bool, business: Business | None
+) -> tuple[str, str]:
+    if notice.kind == NoticeKind.AUTHORITY.value and notice.revision > 1:
+        # Solo llega a la autoridad cuando otra confirmó (ver _recipients).
+        if hide_details or business is None:
+            return _CONFIRMED_DISCREET
+        place = (
+            f"{business.name} · {business.address_label}"
+            if business.address_label
+            else business.name
+        )
+        title = _CONFIRMED_LABELS.get(event.type, "Incidencia confirmada")
+        return (title, f"{place}. Acude al lugar.")
     if hide_details:
         return _DISCREET
     label = _TYPE_LABELS.get(event.type, "Posible incidente")
@@ -112,13 +135,24 @@ def _content(event: Event, notice: Notice, hide_details: bool) -> tuple[str, str
     return (f"{label} en tu negocio", "Revisa la alerta y el clip en la app.")
 
 
-def _recipients(session: Session, intent: NotificationIntent) -> list[Notice]:
+def _recipients(session: Session, event: Event, intent: NotificationIntent) -> list[Notice]:
     query = select(Notice).where(
         Notice.event_id == intent.event_id, Notice.revision >= intent.revision
     )
-    # Las actualizaciones avisan al negocio y a los vecinos; la autoridad ya ve la decisión.
     if intent.revision > 1:
-        query = query.where(Notice.kind != NoticeKind.AUTHORITY.value)
+        # Una confirmación avisa también a las demás autoridades para acudir; otras
+        # actualizaciones solo al negocio y a los vecinos (la autoridad ya ve la decisión).
+        decision = session.scalar(
+            select(Decision).where(
+                Decision.event_id == event.id,
+                Decision.event_version == intent.revision,
+                Decision.superseded_at.is_(None),
+            )
+        )
+        if decision is not None and decision.outcome == DecisionOutcome.CONFIRMED.value:
+            query = query.where(Notice.recipient_id != decision.actor_id)
+        else:
+            query = query.where(Notice.kind != NoticeKind.AUTHORITY.value)
     return list(session.scalars(query))
 
 
@@ -145,12 +179,13 @@ def _process(
         return
 
     batch: list[tuple[str, PushSubscription, PushMessage]] = []
-    for notice in _recipients(session, intent):
+    business = session.get(Business, event.business_id)
+    for notice in _recipients(session, event, intent):
         if _already_delivered(session, intent, notice.recipient_id):
             continue
         account = session.get(Account, notice.recipient_id)
         hide_details = bool(account and account.preferences and account.preferences.hide_details)
-        title, body = _content(event, notice, hide_details)
+        title, body = _content(event, notice, hide_details, business)
         subscriptions = session.scalars(
             select(PushSubscription).where(
                 PushSubscription.account_id == notice.recipient_id,
@@ -158,7 +193,7 @@ def _process(
             )
         )
         for subscription in subscriptions:
-            data = {"event_id": event.id, "kind": notice.kind}
+            data = {"event_id": event.id, "kind": notice.kind, "status": event.review_status}
             message = PushMessage(subscription.registration["token"], title, body, data)
             batch.append((notice.recipient_id, subscription, message))
 
