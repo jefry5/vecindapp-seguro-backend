@@ -203,3 +203,12 @@ def test_dispatch_deactivates_unregistered_device(db: Session, settings: Setting
     assert subscription is not None and subscription.status == "inactive"
     delivery = db.scalar(select(Delivery))
     assert delivery is not None and delivery.status == "failed"
+
+
+def test_subscribe_deactivates_same_token_on_other_installation(db: Session) -> None:
+    db.add_all([_account("acc-1"), _account("acc-2")])
+    db.commit()
+    _subscribe(db, "acc-1", "ins-viejo")
+    _subscribe(db, "acc-2", "ins-nuevo")
+    old = db.get(PushSubscription, "ins-viejo")
+    assert old is not None and old.status == "inactive"

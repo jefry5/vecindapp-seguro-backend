@@ -77,6 +77,16 @@ def subscribe(
     token = data.registration.token
     if data.channel != DeliveryChannel.MOBILE_PUSH.value or not token.startswith(_TOKEN_PREFIXES):
         raise ValidationFailedError("INVALID_SUBSCRIPTION", "El registro push no es válido.")
+    # Reinstalar la app crea otra instalación con el mismo token: la anterior se desactiva para
+    # que el teléfono no reciba avisos de la cuenta que la usaba.
+    for other in session.scalars(
+        select(PushSubscription).where(
+            PushSubscription.installation_id != installation_id,
+            PushSubscription.status == SubscriptionStatus.ACTIVE.value,
+        )
+    ):
+        if other.registration.get("token") == token:
+            other.status = SubscriptionStatus.INACTIVE.value
     subscription = session.get(PushSubscription, installation_id)
     if subscription is None:
         subscription = PushSubscription(installation_id=installation_id)
