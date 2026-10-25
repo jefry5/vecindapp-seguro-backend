@@ -137,6 +137,14 @@ recibe su aviso.
 - Autorización: Bearer (autoridad). Header **obligatorio**: `Idempotency-Key`.
 - Body: `{"target_status": "pending", "reason": "Se decidió por error", "expected_version": 2}`
 
+**`PUT /api/v1/events/{event_id}/presence`** — Señal de que la autoridad tiene abierta la revisión; devuelve a las **otras** autoridades revisándolo ahora.
+- Autorización: Bearer (autoridad del ámbito). Sin body. Repetir cada ~20 s mientras la pantalla está abierta; sin señal durante `VECINDAPP_REVIEW_PRESENCE_TTL_SECONDS` (45 s) deja de figurar.
+- Respuesta: `{"reviewers": [{"name": "Luis Rojas", "since": "2026-10-25T15:30:00Z"}]}`. Es informativa: no reserva el evento; la primera decisión válida sigue ganando.
+
+**`DELETE /api/v1/events/{event_id}/presence`** — Deja de figurar revisando el evento (204). Idempotente.
+
+En `GET /api/v1/events/{event_id}`, cada `activity` de tipo `decision_recorded` incluye `outcome` y `reason` (trazabilidad de decisiones y correcciones).
+
 ## Avisos y sincronización
 
 **`GET /api/v1/me/notices?kind=own`** — Lista los avisos de la cuenta, del tipo indicado.

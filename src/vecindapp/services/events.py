@@ -471,17 +471,30 @@ def get_event(session: Session, actor: Actor, event_id: str) -> EventDetail:
         .where(EventActivity.event_id == event.id)
         .order_by(EventActivity.occurred_at, EventActivity.id)
     )
-    return EventDetail(
-        event=_event_out(event, current_decision(session, event.id)),
-        activity=[
+    # La actividad y su decisión se escriben con la misma hora: así se recupera qué se decidió.
+    decided = {
+        decision.decided_at: decision
+        for decision in session.scalars(select(Decision).where(Decision.event_id == event.id))
+    }
+    entries = []
+    for activity in activities:
+        decision = (
+            decided.get(activity.occurred_at)
+            if activity.kind == ActivityKind.DECISION_RECORDED.value
+            else None
+        )
+        entries.append(
             ActivityEntry(
                 kind=ActivityKind(activity.kind),
                 occurred_at=activity.occurred_at,
                 actor_name=activity.actor_name,
                 observation=activity.observation,
+                outcome=DecisionOutcome(decision.outcome) if decision else None,
+                reason=decision.reason if decision else None,
             )
-            for activity in activities
-        ],
+        )
+    return EventDetail(
+        event=_event_out(event, current_decision(session, event.id)), activity=entries
     )
 
 

@@ -883,3 +883,24 @@ class PushSubscription(Base):
     status: Mapped[str] = mapped_column(String(20), default=SubscriptionStatus.ACTIVE.value)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
+
+
+class ReviewPresence(Base):
+    """Autoridad que tiene abierta la revisión de un evento (REV-PRESENCE).
+
+    Es efímera: cada pantalla abierta renueva ``last_seen_at`` y se considera
+    ausente al pasar ``review_presence_ttl_seconds`` sin señal. No decide ni
+    bloquea: solo avisa a otras autoridades para no duplicar el trabajo.
+    """
+
+    __tablename__ = "review_presences"
+
+    event_id: Mapped[str] = mapped_column(
+        ID, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[str] = mapped_column(
+        ID, ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    actor_name: Mapped[str] = mapped_column(String(200))
+    started_at: Mapped[datetime] = _created_at()
+    last_seen_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utcnow)

@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     push_dispatch_interval_seconds: float = Field(default=0, ge=0)
     push_dispatch_batch_size: int = Field(default=50, gt=0)
     push_max_attempts: int = Field(default=5, gt=0)
+    # Sin señal durante este tiempo, la autoridad deja de figurar revisando el evento.
+    review_presence_ttl_seconds: int = Field(default=45, gt=0)
     # Opcional: el servicio de Expo acepta envíos sin token; con él, solo los de este proyecto.
     expo_push_access_token: SecretStr | None = Field(default=None)
 
