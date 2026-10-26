@@ -186,7 +186,14 @@ def sync_changes(
             .join(Event, Event.id == EventChange.event_id)
             .where(
                 EventChange.seq > after,
-                Event.business_id.in_(visible_business_ids(actor)),
+                # También los eventos de los que la cuenta recibió un aviso (p. ej. cercanos):
+                # el aviso ya expone su event_id; así la app refresca sus avisos.
+                or_(
+                    Event.business_id.in_(visible_business_ids(actor)),
+                    EventChange.event_id.in_(
+                        select(Notice.event_id).where(Notice.recipient_id == actor.account_id)
+                    ),
+                ),
             )
             .order_by(EventChange.seq)
             .limit(settings.page_size_max)

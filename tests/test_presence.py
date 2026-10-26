@@ -26,7 +26,7 @@ from vecindapp.integrations.db.models import (
 from vecindapp.integrations.expo_push import PushMessage, PushTicket
 from vecindapp.schemas.events import CorrectIn, DecideIn
 from vecindapp.schemas.notices import PushRegistration, SubscriptionIn
-from vecindapp.services import decisions, events, presence, push
+from vecindapp.services import decisions, events, notices, presence, push
 from vecindapp.services.errors import ForbiddenError, NotFoundError
 from vecindapp.services.scope import Actor
 
@@ -235,3 +235,26 @@ def test_confirmation_notifies_the_other_authorities(
     assert sender.sent[0].title == "Atraco confirmado"
     assert sender.sent[0].body == "Bodega Sol · Av. Sol 123. Acude al lugar."
     assert sender.sent[0].data["status"] == "confirmed"
+
+
+def test_sync_includes_events_with_a_notice_for_the_account(
+    db: Session, settings: Settings, event: Event
+) -> None:
+    db.add(_account("vecino", Role.BUSINESS))
+    db.add(
+        Notice(
+            event_id=event.id, recipient_id="vecino", kind="nearby", revision=1, distance_m=180.0
+        )
+    )
+    db.commit()
+    decisions.decide(
+        db,
+        settings,
+        _actor("aut-1"),
+        event.id,
+        DecideIn(outcome=DecisionOutcome.CONFIRMED, expected_version=1),
+        "k-1",
+    )
+    db.commit()
+    changes = notices.sync_changes(db, settings, _actor("vecino", Role.BUSINESS)).changes
+    assert [change.event_id for change in changes] == [event.id]
