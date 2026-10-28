@@ -73,6 +73,7 @@ from vecindapp.enums import (
     Role,
     Severity,
     SubscriptionStatus,
+    TransmissionStatus,
 )
 from vecindapp.integrations.db.base import Base
 
@@ -478,7 +479,8 @@ class Producer(Base):
 class Camera(Base):
     """Metadatos de cámara (CTX-CAMERAS). Guardarla no prueba conexión real.
 
-    No guarda credenciales ni URLs de la cámara. La clave compuesta con
+    Guarda la dirección de red de la cámara para la app transmisora, pero
+    nunca su contraseña: esa queda en el dispositivo. La clave compuesta con
     ``devices`` impide asociar un equipo de otro negocio.
     """
 
@@ -486,6 +488,7 @@ class Camera(Base):
     __table_args__ = (
         _one_of("equipment_type", EquipmentType),
         _one_of("monitoring_status", MonitoringStatus),
+        _one_of("transmission_status", TransmissionStatus),
         ForeignKeyConstraint(
             ["device_id", "business_id"],
             ["devices.id", "devices.business_id"],
@@ -511,6 +514,13 @@ class Camera(Base):
         String(20), default=MonitoringStatus.UNKNOWN.value
     )
     last_activity_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    stream_host: Mapped[str | None] = mapped_column(String(255))
+    stream_port: Mapped[int | None] = mapped_column(Integer)
+    stream_path: Mapped[str | None] = mapped_column(String(255))
+    stream_username: Mapped[str | None] = mapped_column(String(100))
+    transmission_status: Mapped[str] = mapped_column(
+        String(10), default=TransmissionStatus.ACTIVE.value
+    )
     created_at: Mapped[datetime] = _created_at()
 
     device: Mapped[Device] = relationship(back_populates="cameras")

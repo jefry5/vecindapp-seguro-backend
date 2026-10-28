@@ -14,6 +14,7 @@ from vecindapp.schemas.context import (
     CameraCreateIn,
     CameraOut,
     CameraResult,
+    CameraTransmissionIn,
     DeviceDetail,
     DeviceList,
     LocationIn,
@@ -120,3 +121,19 @@ def get_camera(
     business_id: str, camera_id: str, actor: CurrentActor, db: DbSession
 ) -> CameraResult:
     return context.get_camera(db, actor, business_id, camera_id)
+
+
+@router.patch(
+    "/{business_id}/cameras/{camera_id}/transmission",
+    summary="CTX-CAMERA-TRANSMISSION — Pausar o reanudar la transmisión",
+)
+def set_camera_transmission(
+    business_id: str,
+    camera_id: str,
+    body: CameraTransmissionIn,
+    actor: CurrentActor,
+    db: DbSession,
+) -> CameraResult:
+    result = context.set_camera_transmission(db, actor, business_id, camera_id, body)
+    db.commit()
+    return result

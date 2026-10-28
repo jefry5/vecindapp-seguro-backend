@@ -29,3 +29,19 @@ se documenta aquí.
   incompatible requiere un aviso y una versión.
 
 La skill `.agents/skills/endpoints-api/` detalla el procedimiento.
+
+## Cámaras transmitidas desde la app (ME-65)
+
+Rol: titular del negocio. Prefijo `/api/v1/businesses/{business_id}`.
+
+- `POST /cameras` (CTX-REGISTER-CAMERA): `device_id` es opcional. Sin él, la
+  cámara se asigna al equipo `Este dispositivo (app)` del negocio (se crea la
+  primera vez). Nuevo campo opcional `connection`:
+  `{host, port, path?, username?}`. **La contraseña nunca se envía**: queda
+  en el dispositivo. Idempotente con `Idempotency-Key`.
+- `PATCH /cameras/{camera_id}/transmission` (CTX-CAMERA-TRANSMISSION):
+  `{"transmission_status": "active" | "paused"}`. Repetirlo no cambia nada.
+  `404 CAMERA_NOT_FOUND` si la cámara no es del negocio.
+- `CameraOut` añade `connection` (o `null`) y `transmission_status`.
+- Pausar solo registra la decisión del negocio. El envío real de video desde
+  la app todavía no existe: no se presenta como funcional.

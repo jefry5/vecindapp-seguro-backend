@@ -15,7 +15,13 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from vecindapp.core.config import Settings
-from vecindapp.enums import DeviceStatus, EquipmentType, MonitoringStatus, Role
+from vecindapp.enums import (
+    DeviceStatus,
+    EquipmentType,
+    MonitoringStatus,
+    Role,
+    TransmissionStatus,
+)
 from vecindapp.integrations.db.models import Business, Camera, Device
 from vecindapp.schemas.common import Page, Point
 from vecindapp.schemas.context import (
@@ -24,10 +30,12 @@ from vecindapp.schemas.context import (
     BusinessResult,
     BusinessSummaryOut,
     BusinessUpdateIn,
+    CameraConnection,
     CameraCreateIn,
     CameraOut,
     CameraResult,
     CameraSummary,
+    CameraTransmissionIn,
     DeviceDetail,
     DeviceList,
     DeviceOut,
@@ -81,6 +89,17 @@ def _camera_out(camera: Camera) -> CameraOut:
         zone=camera.zone,
         monitoring_status=MonitoringStatus(camera.monitoring_status),
         last_activity_at=camera.last_activity_at,
+        connection=(
+            CameraConnection(
+                host=camera.stream_host,
+                port=camera.stream_port,
+                path=camera.stream_path,
+                username=camera.stream_username,
+            )
+            if camera.stream_host is not None and camera.stream_port is not None
+            else None
+        ),
+        transmission_status=TransmissionStatus(camera.transmission_status),
     )
 
 
@@ -316,6 +335,36 @@ def get_camera(session: Session, actor: Actor, business_id: str, camera_id: str)
     return CameraResult(camera=_camera_out(camera))
 
 
+# Equipo que representa a la app transmisora del negocio (S05).
+APP_DEVICE_NAME = "Este dispositivo (app)"
+
+
+def _app_device(session: Session, business_id: str) -> Device:
+    device = session.scalar(
+        select(Device).where(Device.business_id == business_id, Device.name == APP_DEVICE_NAME)
+    )
+    if device is None:
+        device = Device(business_id=business_id, name=APP_DEVICE_NAME)
+        session.add(device)
+        session.flush()
+    return device
+
+
+def set_camera_transmission(
+    session: Session, actor: Actor, business_id: str, camera_id: str, data: CameraTransmissionIn
+) -> CameraResult:
+    """CTX-CAMERA-TRANSMISSION: el titular pausa o reanuda el envío. Repetirlo no cambia nada."""
+    owned_business(session, actor, business_id)
+    camera = session.scalar(
+        select(Camera).where(Camera.id == camera_id, Camera.business_id == business_id)
+    )
+    if camera is None:
+        raise not_found("CAMERA_NOT_FOUND")
+    camera.transmission_status = data.transmission_status.value
+    session.flush()
+    return CameraResult(camera=_camera_out(camera))
+
+
 def register_camera(
     session: Session,
     settings: Settings,
@@ -324,11 +373,18 @@ def register_camera(
     data: CameraCreateIn,
     idempotency_key: str | None = None,
 ) -> CameraResult:
-    """CTX-REGISTER-CAMERA: el equipo debe ser del mismo negocio. Sin credenciales."""
+    """CTX-REGISTER-CAMERA: el equipo debe ser del mismo negocio. Sin contraseñas.
+
+    Sin ``device_id`` transmite la app del negocio: se usa (o crea) su equipo.
+    """
     owned_business(session, actor, business_id)
-    device = session.scalar(
-        select(Device).where(Device.id == data.device_id, Device.business_id == business_id)
-    )
+    device: Device | None
+    if data.device_id is None:
+        device = _app_device(session, business_id)
+    else:
+        device = session.scalar(
+            select(Device).where(Device.id == data.device_id, Device.business_id == business_id)
+        )
     if device is None:
         raise ValidationFailedError(
             "INVALID_DEVICE",
@@ -343,6 +399,8 @@ def register_camera(
         payload=data.model_dump(),
     )
 
+    connection = data.connection
+
     def action() -> CameraResult:
         camera = Camera(
             business_id=business_id,
@@ -352,6 +410,11 @@ def register_camera(
             channel=data.channel,
             zone=data.zone,
             monitoring_status=MonitoringStatus.UNKNOWN.value,
+            stream_host=connection.host if connection else None,
+            stream_port=connection.port if connection else None,
+            stream_path=connection.path if connection else None,
+            stream_username=connection.username if connection else None,
+            transmission_status=TransmissionStatus.ACTIVE.value,
         )
         session.add(camera)
         session.flush()
