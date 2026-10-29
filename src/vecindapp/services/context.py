@@ -350,8 +350,26 @@ def _app_device(session: Session, business_id: str) -> Device:
     return device
 
 
+def _simulate_app_transmission(settings: Settings, camera: Camera, device: Device) -> None:
+    """Pruebas sin transmisor real: la cámara de la app cuenta como conectada mientras no esté
+    pausada. Con ``simulate_app_transmission`` en False no cambia nada."""
+    if not settings.simulate_app_transmission or device.name != APP_DEVICE_NAME:
+        return
+    device.status = DeviceStatus.ONLINE.value
+    camera.monitoring_status = (
+        MonitoringStatus.MONITORED.value
+        if camera.transmission_status == TransmissionStatus.ACTIVE.value
+        else MonitoringStatus.UNKNOWN.value
+    )
+
+
 def set_camera_transmission(
-    session: Session, actor: Actor, business_id: str, camera_id: str, data: CameraTransmissionIn
+    session: Session,
+    settings: Settings,
+    actor: Actor,
+    business_id: str,
+    camera_id: str,
+    data: CameraTransmissionIn,
 ) -> CameraResult:
     """CTX-CAMERA-TRANSMISSION: el titular pausa o reanuda el envío. Repetirlo no cambia nada."""
     owned_business(session, actor, business_id)
@@ -361,6 +379,9 @@ def set_camera_transmission(
     if camera is None:
         raise not_found("CAMERA_NOT_FOUND")
     camera.transmission_status = data.transmission_status.value
+    device = session.get(Device, camera.device_id)
+    if device is not None:
+        _simulate_app_transmission(settings, camera, device)
     session.flush()
     return CameraResult(camera=_camera_out(camera))
 
@@ -417,6 +438,7 @@ def register_camera(
             transmission_status=TransmissionStatus.ACTIVE.value,
         )
         session.add(camera)
+        _simulate_app_transmission(settings, camera, device)
         session.flush()
         return CameraResult(camera=_camera_out(camera))
 

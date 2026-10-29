@@ -45,3 +45,6 @@ Rol: titular del negocio. Prefijo `/api/v1/businesses/{business_id}`.
 - `CameraOut` añade `connection` (o `null`) y `transmission_status`.
 - Pausar solo registra la decisión del negocio. El envío real de video desde
   la app todavía no existe: no se presenta como funcional.
+- Pruebas: con `VECINDAPP_SIMULATE_APP_TRANSMISSION=true`, la cámara de la app
+  queda `monitored` (y su equipo `online`) mientras no esté pausada. Por defecto
+  `false`: sin transmisor real queda `unknown`.

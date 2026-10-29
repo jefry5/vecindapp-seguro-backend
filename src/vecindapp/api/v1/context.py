@@ -133,7 +133,8 @@ def set_camera_transmission(
     body: CameraTransmissionIn,
     actor: CurrentActor,
     db: DbSession,
+    settings: SettingsDep,
 ) -> CameraResult:
-    result = context.set_camera_transmission(db, actor, business_id, camera_id, body)
+    result = context.set_camera_transmission(db, settings, actor, business_id, camera_id, body)
     db.commit()
     return result

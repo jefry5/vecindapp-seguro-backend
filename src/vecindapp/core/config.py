@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     push_max_attempts: int = Field(default=5, gt=0)
     # Sin señal durante este tiempo, la autoridad deja de figurar revisando el evento.
     review_presence_ttl_seconds: int = Field(default=45, gt=0)
+    # Solo pruebas: mientras no exista el transmisor real, da por conectadas las cámaras que
+    # transmite la app (monitoreadas y equipo en línea). Debe quedar en False fuera de pruebas.
+    simulate_app_transmission: bool = False
     # Opcional: el servicio de Expo acepta envíos sin token; con él, solo los de este proyecto.
     expo_push_access_token: SecretStr | None = Field(default=None)
 
