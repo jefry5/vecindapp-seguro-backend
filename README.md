@@ -148,6 +148,8 @@ y muestra cuál es. La referencia comentada es [`.env.example`](.env.example).
 | `VECINDAPP_MODEL_FIXED_ATTENDANTS` | `1` | Atendientes que se restan a las personas detectadas para contar atacantes |
 | `VECINDAPP_MODEL_IMPORT_BATCH_SIZE` | `100` | Filas por pasada de importación |
 | `VECINDAPP_MODEL_IMPORT_INTERVAL_SECONDS` | `0` (`10` en `.env.example`) | Cada cuántos segundos la API importa lo nuevo. `0` la desactiva |
+| `VECINDAPP_PUSH_DISPATCH_INTERVAL_SECONDS` | `0` (`5` en `.env.example`) | Cada cuántos segundos se envían las notificaciones push pendientes. `0` lo desactiva |
+| `VECINDAPP_EXPO_PUSH_ACCESS_TOKEN` | vacío | Opcional: token de Expo si el proyecto exige envíos firmados |
 
 El servicio del modelo usa además `VECINDAPP_MAX_ANALISIS`, `CLOUDINARY_*` y
 `SUPABASE_*`. La API `/api/v1` no las necesita: ver
@@ -344,8 +346,8 @@ Cada análisis ocupa ~600 MB de RAM; el tope simultáneo lo fija
 ## Pendientes
 
 - **Servicios de terceros:** verificación de correo y recuperación de
-  contraseña (proveedor de correo) y notificaciones push. Los avisos se
-  consultan en la app con `/api/v1/me/notices` y `/api/v1/sync/changes`.
+  contraseña (proveedor de correo). Las notificaciones push van por Expo Push
+  (ver `VECINDAPP_PUSH_DISPATCH_INTERVAL_SECONDS`); sin NTF-RETRY ni NTF-STATUS.
 - **Límite de intentos** (429 `RATE_LIMITED`) en login y registro.
 - **Catálogo definitivo** de motivos de descarte (hoy es provisional).
 - **Ciclo de vida de los eventos** (cuándo caducan): sin política acordada.

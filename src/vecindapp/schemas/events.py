@@ -83,6 +83,9 @@ class ActivityEntry(BaseModel):
     occurred_at: datetime
     actor_name: str | None
     observation: str | None
+    # Solo en `decision_recorded`: qué se decidió, para la trazabilidad.
+    outcome: DecisionOutcome | None = None
+    reason: str | None = None
 
 
 class EventDetail(BaseModel):
@@ -166,3 +169,14 @@ class CorrectResult(BaseModel):
     event_id: str
     review_status: ReviewStatus
     version: int
+
+
+class Reviewer(BaseModel):
+    name: str
+    since: datetime
+
+
+class PresenceOut(BaseModel):
+    """Otras autoridades revisando el evento ahora (sin incluir a quien consulta)."""
+
+    reviewers: list[Reviewer]

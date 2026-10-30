@@ -29,7 +29,7 @@ from vecindapp.integrations.db.models import (
     Notice,
 )
 from vecindapp.schemas.events import CorrectIn, CorrectResult, DecideIn, DecideResult
-from vecindapp.services import idempotency
+from vecindapp.services import idempotency, push
 from vecindapp.services.common import rowcount, utcnow
 from vecindapp.services.errors import (
     ConflictError,
@@ -86,6 +86,7 @@ def _record_change(
     session.execute(
         update(Notice).where(Notice.event_id == event_id).values(revision=version, updated_at=now)
     )
+    push.enqueue_intent(session, event_id, version)
 
 
 def decide(

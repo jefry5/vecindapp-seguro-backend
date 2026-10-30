@@ -5,7 +5,7 @@ EVT-INGEST no es HTTP: lo alimenta la importación de la tabla del modelo.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 
 from vecindapp.api.deps import CurrentActor, DbSession, IdempotencyKey, SettingsDep
 from vecindapp.schemas.events import (
@@ -17,8 +17,9 @@ from vecindapp.schemas.events import (
     EventFilters,
     EventPage,
     EvidenceAccess,
+    PresenceOut,
 )
-from vecindapp.services import decisions, events
+from vecindapp.services import decisions, events, presence
 
 router = APIRouter(prefix="/events", tags=["incidencias"])
 
@@ -85,3 +86,26 @@ def correct(
     result = decisions.correct(db, settings, actor, event_id, body, idempotency_key)
     db.commit()
     return result
+
+
+@router.put(
+    "/{event_id}/presence",
+    summary="REV-PRESENCE — Señal de que la autoridad está revisando el evento",
+)
+def heartbeat_presence(
+    event_id: str, actor: CurrentActor, db: DbSession, settings: SettingsDep
+) -> PresenceOut:
+    result = presence.heartbeat(db, settings, actor, event_id)
+    db.commit()
+    return result
+
+
+@router.delete(
+    "/{event_id}/presence",
+    summary="REV-PRESENCE — La autoridad dejó de revisar el evento",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def leave_presence(event_id: str, actor: CurrentActor, db: DbSession) -> Response:
+    presence.leave(db, actor, event_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
