@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from vecindapp.enums import DeviceStatus, EquipmentType, MonitoringStatus
+from vecindapp.enums import DeviceStatus, EquipmentType, MonitoringStatus, TransmissionStatus
 from vecindapp.schemas.common import InputModel, Name, Point, ShortText, Version
 
 
@@ -78,6 +78,15 @@ class DeviceDetail(BaseModel):
     cameras: list[CameraSummary]
 
 
+class CameraConnection(InputModel):
+    """Dirección de red de la cámara. La contraseña nunca llega al servidor."""
+
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(ge=1, le=65535)
+    path: str | None = Field(default=None, min_length=1, max_length=255)
+    username: str | None = Field(default=None, min_length=1, max_length=100)
+
+
 class CameraOut(BaseModel):
     id: str
     business_id: str
@@ -88,6 +97,8 @@ class CameraOut(BaseModel):
     zone: str
     monitoring_status: MonitoringStatus
     last_activity_at: datetime | None
+    connection: CameraConnection | None
+    transmission_status: TransmissionStatus
 
 
 class CameraResult(BaseModel):
@@ -95,11 +106,17 @@ class CameraResult(BaseModel):
 
 
 class CameraCreateIn(InputModel):
-    device_id: str = Field(min_length=1, max_length=64)
+    # Sin equipo: transmite la app del negocio (S05 · Transmitir desde este dispositivo).
+    device_id: str | None = Field(default=None, min_length=1, max_length=64)
     name: Name
     equipment_type: EquipmentType
     channel: str | None = Field(default=None, min_length=1, max_length=50)
     zone: ShortText
+    connection: CameraConnection | None = None
+
+
+class CameraTransmissionIn(InputModel):
+    transmission_status: TransmissionStatus
 
 
 class BusinessSummaryOut(BaseModel):

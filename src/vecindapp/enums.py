@@ -47,6 +47,13 @@ class MonitoringStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
+class TransmissionStatus(StrEnum):
+    """Envío de video de la app transmisora. Pausar no borra la cámara."""
+
+    ACTIVE = "active"
+    PAUSED = "paused"
+
+
 class ProducerStatus(StrEnum):
     ACTIVE = "active"
     DISABLED = "disabled"
