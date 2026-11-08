@@ -13,7 +13,7 @@ from vecindapp.main import create_app
 def _isolate_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     # Las pruebas no deben depender del .env ni de variables del desarrollador.
     for name in list(os.environ):
-        if name.startswith("VECINDAPP_"):
+        if name.startswith("VECINDAPP_") or name == "CLOUDINARY_URL":
             monkeypatch.delenv(name)
 
 

@@ -150,6 +150,7 @@ y muestra cuál es. La referencia comentada es [`.env.example`](.env.example).
 | `VECINDAPP_MODEL_IMPORT_INTERVAL_SECONDS` | `0` (`10` en `.env.example`) | Cada cuántos segundos la API importa lo nuevo. `0` la desactiva |
 | `VECINDAPP_PUSH_DISPATCH_INTERVAL_SECONDS` | `0` (`5` en `.env.example`) | Cada cuántos segundos se envían las notificaciones push pendientes. `0` lo desactiva |
 | `VECINDAPP_EXPO_PUSH_ACCESS_TOKEN` | vacío | Opcional: token de Expo si el proyecto exige envíos firmados |
+| `VECINDAPP_CLOUDINARY_CLOUD_NAME` | vacío | Cuenta de Cloudinary cuyos clips se entregan en H.264 con `?codec=h264`. No es secreta. Vacía, se usa la cuenta de `CLOUDINARY_URL`; sin ninguna, no se transforma |
 
 El servicio del modelo usa además `VECINDAPP_MAX_ANALISIS`, `CLOUDINARY_*` y
 `SUPABASE_*`. La API `/api/v1` no las necesita: ver

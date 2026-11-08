@@ -126,6 +126,8 @@ recibe su aviso.
 **`GET /api/v1/events/{event_id}/evidence/{evidence_id}/access`** — Devuelve la URL para reproducir el clip.
 - Autorización: Bearer (negocio de origen o autoridad). Sin body.
 - `evidence_id` sale de `event.evidence.id` en el detalle. 409 si aún se procesa; 503 si no hay clip.
+- Query opcional `codec`: `original` (por defecto, la URL guardada) o `h264`. Con `h264`, si el clip es de la cuenta configurada (`VECINDAPP_CLOUDINARY_CLOUD_NAME` o, si falta, la de `CLOUDINARY_URL`, con la que el modelo sube los clips), `media_url` es la URL de Cloudinary transcodificada a MP4/H.264 (los clips del modelo usan `mp4v`, que Chrome no reproduce). Si no se puede, se devuelve la original.
+- `delivery` (`original` o `h264`) dice cuál de las dos es `media_url`. `h264` describe la URL, no garantiza que Cloudinary ya tenga la transformación lista: un fallo aparece al reproducirla.
 
 **`POST /api/v1/events/{event_id}/decisions`** — La autoridad confirma o descarta el evento.
 - Autorización: Bearer (autoridad). Header **obligatorio**: `Idempotency-Key`.

@@ -17,6 +17,7 @@ from vecindapp.schemas.events import (
     EventFilters,
     EventPage,
     EvidenceAccess,
+    EvidenceCodec,
     PresenceOut,
 )
 from vecindapp.services import decisions, events, presence
@@ -49,9 +50,15 @@ def get_event(event_id: str, actor: CurrentActor, db: DbSession) -> EventDetail:
     summary="EVT-EVIDENCE — URL autorizada para reproducir la evidencia",
 )
 def get_evidence_access(
-    event_id: str, evidence_id: str, actor: CurrentActor, db: DbSession
+    event_id: str,
+    evidence_id: str,
+    actor: CurrentActor,
+    db: DbSession,
+    settings: SettingsDep,
+    # Opcional: sin él se entrega la URL guardada, como antes.
+    codec: EvidenceCodec = "original",
 ) -> EvidenceAccess:
-    return events.get_evidence_access(db, actor, event_id, evidence_id)
+    return events.get_evidence_access(db, settings, actor, event_id, evidence_id, codec)
 
 
 @router.post(

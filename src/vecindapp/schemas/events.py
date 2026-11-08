@@ -134,6 +134,9 @@ class EventFilters(InputModel):
     include_summary: bool = False
 
 
+EvidenceCodec = Literal["original", "h264"]
+
+
 class EvidenceAccess(BaseModel):
     evidence_id: str
     media_url: str
@@ -141,6 +144,9 @@ class EvidenceAccess(BaseModel):
     expires_at: datetime | None
     media_type: str
     duration_ms: int | None
+    # Cómo se entrega `media_url`: "h264" es la URL transformada de Cloudinary,
+    # no la garantía de que la transformación ya exista; "original", la guardada.
+    delivery: EvidenceCodec = "original"
 
 
 class DecideIn(InputModel):
