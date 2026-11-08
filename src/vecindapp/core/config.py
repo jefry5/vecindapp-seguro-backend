@@ -7,10 +7,15 @@ ser obligatorio o ``SecretStr`` y estar vacío en ``.env.example``.
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# .../src/vecindapp/core/config.py -> raíz del repositorio. Ruta absoluta: con una
+# relativa, arrancar desde una subcarpeta dejaba sin CORS ni base de datos.
+_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Environment(StrEnum):
@@ -22,7 +27,7 @@ class Environment(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="VECINDAPP_",
-        env_file=".env",
+        env_file=_ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )
