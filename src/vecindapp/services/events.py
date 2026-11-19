@@ -15,6 +15,7 @@ EVT-LIFECYCLE no está implementado: no hay plazo de vigencia acordado, así que
 los eventos no exponen ``lifecycle`` (su ausencia significa «no disponible»).
 """
 
+import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime
@@ -36,6 +37,7 @@ from vecindapp.enums import (
     Role,
     Severity,
 )
+from vecindapp.integrations.cloudinary_delivery import DeliveryRefusedError, h264_url
 from vecindapp.integrations.db.models import (
     Account,
     Business,
@@ -62,6 +64,7 @@ from vecindapp.schemas.events import (
     EventPageSummary,
     EventSummary,
     EvidenceAccess,
+    EvidenceCodec,
     EvidenceMeta,
     IngestResult,
     NormalizedDetection,
@@ -78,6 +81,8 @@ from vecindapp.services.errors import (
 )
 from vecindapp.services.pagination import decode_cursor, encode_cursor, resolve_limit
 from vecindapp.services.scope import Actor, visible_business_ids, visible_event
+
+logger = logging.getLogger(__name__)
 
 _EARTH_RADIUS_M = 6_371_000.0
 _METERS_PER_DEGREE = 111_320.0
@@ -499,13 +504,22 @@ def get_event(session: Session, actor: Actor, event_id: str) -> EventDetail:
 
 
 def get_evidence_access(
-    session: Session, actor: Actor, event_id: str, evidence_id: str
+    session: Session,
+    settings: Settings,
+    actor: Actor,
+    event_id: str,
+    evidence_id: str,
+    codec: EvidenceCodec = "original",
 ) -> EvidenceAccess:
     """URL de reproducción tras autorizar. No marca lectura ni toca la revisión.
 
     El servicio del modelo sube los clips a Cloudinary con entrega pública, así
     que la URL no caduca (``expires_at`` null). Hacerlos privados exigiría
     cambiar ese servicio, que queda fuera de alcance.
+
+    Con ``codec="h264"`` se entrega la URL de Cloudinary transcodificada si el
+    clip es de la cuenta configurada; si no, la original con
+    ``delivery="original"``, nunca presentada como H.264.
     """
     event = visible_event(session, actor, event_id)
     evidence = event.evidence
@@ -519,10 +533,27 @@ def get_evidence_access(
         or evidence.media_type is None
     ):
         raise UnavailableError("EVIDENCE_UNAVAILABLE", "La evidencia no está disponible.")
+    if codec == "h264":
+        try:
+            media_url = h264_url(
+                evidence.resource_url, event.evidence_ref, settings.evidence_cloud_name
+            )
+        except DeliveryRefusedError as exc:
+            logger.warning("Evidencia %s sin entrega H.264: %s", evidence.id, exc)
+        else:
+            return EvidenceAccess(
+                evidence_id=evidence.id,
+                media_url=media_url,
+                expires_at=None,
+                media_type="video/mp4",
+                duration_ms=evidence.duration_ms,
+                delivery="h264",
+            )
     return EvidenceAccess(
         evidence_id=evidence.id,
         media_url=evidence.resource_url,
         expires_at=None,
         media_type=evidence.media_type,
         duration_ms=evidence.duration_ms,
+        delivery="original",
     )

@@ -5,12 +5,22 @@ secretos por defecto: si una integración necesita credenciales, el campo debe
 ser obligatorio o ``SecretStr`` y estar vacío en ``.env.example``.
 """
 
+import re
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# .../src/vecindapp/core/config.py -> raíz del repositorio. Ruta absoluta: con una
+# relativa, arrancar desde una subcarpeta dejaba sin CORS ni base de datos.
+_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+# Nombre de una cuenta de Cloudinary, tal como aparece en sus URLs públicas.
+CLOUD_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,62}$"
 
 
 class Environment(StrEnum):
@@ -22,7 +32,7 @@ class Environment(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="VECINDAPP_",
-        env_file=".env",
+        env_file=_ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -87,6 +97,17 @@ class Settings(BaseSettings):
     # Opcional: el servicio de Expo acepta envíos sin token; con él, solo los de este proyecto.
     expo_push_access_token: SecretStr | None = Field(default=None)
 
+    # --- Evidencias (EVT-EVIDENCE) --------------------------------------------
+    # Cuenta de Cloudinary cuyos clips se pueden entregar en H.264 (`codec=h264`).
+    # No es secreta: aparece en las URLs públicas. Vacía, se usa la de CLOUDINARY_URL.
+    cloudinary_cloud_name: str | None = Field(default=None, pattern=CLOUD_NAME_PATTERN)
+    # La misma CLOUDINARY_URL (sin prefijo) con la que el modelo sube los clips, así
+    # que identifica la cuenta de sus `resource_url`. De ella solo se lee la cuenta:
+    # la clave nunca se usa ni se registra.
+    cloudinary_url: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("CLOUDINARY_URL")
+    )
+
     @field_validator("cors_allowed_origins", "dismissal_reasons", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:
@@ -113,6 +134,24 @@ class Settings(BaseSettings):
     def docs_enabled(self) -> bool:
         """OpenAPI y Swagger UI solo se publican en desarrollo."""
         return self.environment is Environment.DEVELOPMENT
+
+    @property
+    def evidence_cloud_name(self) -> str | None:
+        """Cuenta cuyos clips se entregan en H.264: la explícita o la de CLOUDINARY_URL.
+
+        Nunca se deduce de la URL del clip: así una fila manipulada no elige la
+        cuenta. Si CLOUDINARY_URL no tiene la forma ``cloudinary://…@cuenta``, no
+        hay cuenta y el clip se entrega original.
+        """
+        if self.cloudinary_cloud_name:
+            return self.cloudinary_cloud_name
+        if self.cloudinary_url is None:
+            return None
+        parts = urlsplit(self.cloudinary_url.get_secret_value().strip())
+        if parts.scheme != "cloudinary" or "@" not in parts.netloc:
+            return None
+        account = parts.netloc.rpartition("@")[2]
+        return account if re.fullmatch(CLOUD_NAME_PATTERN, account) else None
 
 
 @lru_cache
