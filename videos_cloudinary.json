@@ -18,5 +18,33 @@
   "5": {
     "url": "https://res.cloudinary.com/jjnzmvat/video/upload/10_Normal.mp4",
     "tipo": "normal"
+  },
+  "6": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/01_Con_Arma.mp4",
+    "tipo": "robo"
+  },
+  "7": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/05_ConArma.mp4",
+    "tipo": "robo"
+  },
+  "8": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/06_Normal.mp4",
+    "tipo": "normal"
+  },
+  "9": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/09_ConArma.mp4",
+    "tipo": "robo"
+  },
+  "10": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/13_Normal.mp4",
+    "tipo": "normal"
+  },
+  "11": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/14_ConArma.mp4",
+    "tipo": "robo"
+  },
+  "12": {
+    "url": "https://res.cloudinary.com/jjnzmvat/video/upload/16_ConArma.mp4",
+    "tipo": "robo"
   }
 }
