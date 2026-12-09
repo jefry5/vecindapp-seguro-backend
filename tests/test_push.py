@@ -212,3 +212,36 @@ def test_subscribe_deactivates_same_token_on_other_installation(db: Session) -> 
     _subscribe(db, "acc-2", "ins-nuevo")
     old = db.get(PushSubscription, "ins-viejo")
     assert old is not None and old.status == "inactive"
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "title", "body_start"),
+    [
+        ("own", "confirmed", "Atraco confirmado en tu negocio", "La autoridad confirmó"),
+        ("nearby", "confirmed", "Atraco confirmado cerca de tu negocio", "La autoridad confirmó"),
+        ("own", "dismissed", "Alerta descartada", "La autoridad descartó"),
+        ("nearby", "dismissed", "Alerta descartada", "La autoridad descartó"),
+        ("own", "pending", "Alerta de nuevo en revisión", "Posible atraco en tu negocio"),
+        ("nearby", "pending", "Alerta de nuevo en revisión", "Posible atraco cerca de tu negocio"),
+    ],
+)
+def test_update_says_what_the_authority_decided(
+    db: Session, settings: Settings, kind: str, status: str, title: str, body_start: str
+) -> None:
+    owner = _account("acc-1")
+    event = _event_with_notice(db, owner)
+    _subscribe(db, owner.id)
+    push.dispatch_pending(db, settings, FakeSender())
+    notice = db.scalar(select(Notice))
+    assert notice is not None
+    notice.kind, notice.revision = kind, 2
+    notice.distance_m = 164.0 if kind == "nearby" else None
+    event.review_status, event.version = status, 2
+    push.enqueue_intent(db, event.id, 2)
+    db.commit()
+
+    sender = FakeSender()
+    push.dispatch_pending(db, settings, sender)
+
+    assert sender.sent[0].title == title
+    assert sender.sent[0].body.startswith(body_start)

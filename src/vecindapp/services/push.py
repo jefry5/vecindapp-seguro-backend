@@ -28,6 +28,7 @@ from vecindapp.enums import (
     DeliveryStatus,
     NoticeKind,
     OutboxStatus,
+    ReviewStatus,
     SubscriptionStatus,
 )
 from vecindapp.integrations.db.models import (
@@ -119,6 +120,22 @@ def enqueue_intent(session: Session, event_id: str, revision: int) -> None:
     session.add(NotificationIntent(event_id=event_id, revision=revision))
 
 
+def _update_content(event: Event, notice: Notice, label: str) -> tuple[str, str]:
+    """Dice al negocio y a los vecinos qué decidió la autoridad."""
+    nearby = notice.kind == NoticeKind.NEARBY.value
+    place = "cerca de tu negocio" if nearby else "en tu negocio"
+    if event.review_status == ReviewStatus.CONFIRMED.value:
+        title = _CONFIRMED_LABELS.get(event.type, "Incidencia confirmada")
+        advice = (
+            "Mantente alerta y evita acercarte." if nearby else "Abre la app para ver el estado."
+        )
+        return (f"{title} {place}", f"La autoridad confirmó la alerta. {advice}")
+    if event.review_status == ReviewStatus.DISMISSED.value:
+        return ("Alerta descartada", f"La autoridad descartó la alerta {place}.")
+    # Corrección: la decisión anterior quedó sin efecto.
+    return ("Alerta de nuevo en revisión", f"{label} {place}: la autoridad lo revisará otra vez.")
+
+
 def _content(
     event: Event, notice: Notice, hide_details: bool, business: Business | None
 ) -> tuple[str, str]:
@@ -137,7 +154,7 @@ def _content(
         return _DISCREET
     label = _TYPE_LABELS.get(event.type, "Posible incidente")
     if notice.revision > 1:
-        return ("Actualización de una alerta", "La autoridad revisó el evento.")
+        return _update_content(event, notice, label)
     if notice.kind == NoticeKind.AUTHORITY.value:
         return ("Nueva incidencia por revisar", f"{label} pendiente de revisión.")
     if notice.kind == NoticeKind.NEARBY.value:
